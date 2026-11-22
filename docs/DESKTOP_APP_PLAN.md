@@ -20,7 +20,7 @@ permission dialog, or the Supabase dashboard.
 | 4. Tomato with the countdown inside it | ✅ done (`b7da574`), user-verified |
 | 5. Tray menu | ✅ done (`8d6c50e`), user-verified (blocking items belong to Phase 6) |
 | 6. Website blocking | ✅ done (6a+6b `63a0a3a`, 6c+6d `210041c`), user-verified; follow-up: tabs open before the block keep working (see 6c+6d notes) |
-| 7. Notifications and packaging | ⏳ 7.1 notification ✅ (`dd5ee3c`), user-verified; 7.2 tomato `.icns` built, 🧑 user look pending; 7.3 install to do |
+| 7. Notifications and packaging | ⏳ 7.1 notification ✅ (`dd5ee3c`), user-verified; 7.2 tomato `.icns` ✅ (`5ad1cf8`); 7.3 🧑 install + final check (steps in 7.3 status) |
 
 ---
 
@@ -596,7 +596,7 @@ Stop or finish the doro and it loads again. `cat /etc/hosts` shows the section o
    `LSUIElement`), ✅ tomato `.icns` (7.2, `electron/assets/icon.icns`), ✅ the `doros`
    protocol (Phase 2), ✅ resvg packaged with its `.node` unpacked (Phase 4).
 3. ✅ `npm run desktop:build` produces `release/mac-arm64/Doros.app`. ⏳ 🧑 The user drags it to
-   `/Applications` and right-clicks → Open the first time.
+   `/Applications` (see the 7.3 status; right-click → Open is likely not needed for a local build).
 
 **Done when:** in the installed app you can log in, do a full doro with sites blocked, see it logged
 to Supabase, and find it in the feed on the **website** too.
@@ -633,8 +633,7 @@ to Supabase, and find it in the feed on the **website** too.
   tests; `tsc -p electron` clean; `npm run build` OK.
 - ✅ Verified by the user (2026-11-22) with the scratchpad build against local Vite: notifications
   allowed, **Doro done 🍅** appeared at the end of a doro while the window was open behind other
-  apps (as designed: not in front counts). Clicking it (→ window in front on the log form) is
-  rechecked in the 7.3 install check.
+  apps (as designed: not in front counts). Clicking it brought the window to the front.
 
 **Status / deviations from the plan (7.2 tomato `.icns`):**
 - `electron/icon/appIcon.ts` (pure) draws the icon as an SVG on Apple's 1024 px grid: an 824 px
@@ -655,6 +654,26 @@ to Supabase, and find it in the feed on the **website** too.
   one, not in `app.asar`; electron-builder no longer warns "default Electron icon is used";
   `codesign --verify --deep --strict` passes.
 - Dev (`npm run desktop:dev`) still shows Electron's icon in the Dock: it runs the generic Electron.app.
+- Shown to the user as a light/dark preview at 256–16 px.
+
+**Status (7.3 install, 🧑 the user's final check; not merged or deployed):**
+The user builds and installs; the agent doesn't rebuild `release/` or quit the user's Doros.
+1. Quit Doros from the tray (Quit Doros), then `npm run desktop:build` (rebuilds `release/`).
+2. Drag `release/mac-arm64/Doros.app` to `/Applications` (replace the old one if asked).
+   A locally built app has no quarantine flag, so Gatekeeper shouldn't ask; if macOS says it
+   can't be opened, right-click → Open once. If the Dock still shows the old icon, `killall Dock`.
+3. **Until this branch is deployed, crush.quest has no desktop renderer code** (no desktop login,
+   tray sync, blocking or notification), so the check runs the installed app against local Vite
+   (`npm run dev` on 5173):
+   `DOROS_URL=http://localhost:5173 env -u ELECTRON_RUN_AS_NODE /Applications/Doros.app/Contents/MacOS/Doros`.
+   Against Vite a doro lasts 30 s (dev short timer). Same profile, so still logged in; same
+   bundle id, so notifications stay allowed; the installed site-blocking helper still matches.
+4. If Launch at Login was on, untick and tick it again so it points at `/Applications`.
+5. Done when: logged in, a full doro with reddit blocked in a fresh tab (`Sites Blocked: Yes`),
+   the notification at the end, click → log it, then the doro shows in the feed on
+   https://crush.quest in a browser (same Supabase).
+6. Afterwards `release/mac-arm64/Doros.app` can stay (it's a build output), but launch Doros from
+   `/Applications` from now on.
 - Checks: 20 failing tests / 175 `tsc` errors (identical set) as the baseline, +5 new passing
   tests; `tsc -p electron` clean; `npm run build` OK.
 
