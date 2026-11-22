@@ -6,6 +6,8 @@ directories:
 files:
   - electron-dist/**
   - electron/assets/**
+  # The app icon goes into Contents/Resources via mac.icon, not into app.asar.
+  - "!electron/assets/icon.icns"
   - package.json
   # The window loads the live site, so the web app's source, build and npm
   # dependencies (React, Supabase, …) aren't packaged. Runtime deps the main
@@ -36,4 +38,6 @@ mac:
   # under an ad-hoc signature.
   identity: "-"
   hardenedRuntime: false
+  # Tomato app icon, generated from electron/icon/appIcon.ts (`npm run icon:generate`).
+  icon: electron/assets/icon.icns
   category: public.app-category.productivity

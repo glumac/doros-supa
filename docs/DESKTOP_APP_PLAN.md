@@ -20,7 +20,7 @@ permission dialog, or the Supabase dashboard.
 | 4. Tomato with the countdown inside it | ✅ done (`b7da574`), user-verified |
 | 5. Tray menu | ✅ done (`8d6c50e`), user-verified (blocking items belong to Phase 6) |
 | 6. Website blocking | ✅ done (6a+6b `63a0a3a`, 6c+6d `210041c`), user-verified; follow-up: tabs open before the block keep working (see 6c+6d notes) |
-| 7. Notifications and packaging | ⏳ 7.1 notification built (see 7.1 status), 🧑 user check pending; 7.2 `.icns` and 7.3 install to do |
+| 7. Notifications and packaging | ⏳ 7.1 notification ✅ (`dd5ee3c`), user-verified; 7.2 tomato `.icns` built, 🧑 user look pending; 7.3 install to do |
 
 ---
 
@@ -86,6 +86,9 @@ doros-supa/
     README.md                   # desktop setup, site blocking, known limitations (Phase 6d)
     blocklist.ts
     helperScript.ts             # pure: buildHelperScript(domains) → doros-block.sh (Phase 6)
+  electron/icon/                # build-time, run with tsx (Phase 7)
+    appIcon.ts                  # pure: buildAppIconSvg(), ICONSET sizes
+    generate.ts                 # `npm run icon:generate` → electron/assets/icon.icns (resvg + iconutil)
     __tests__/                  # vitest: countdown, hostsFile, tomatoIcon
   electron/helper/
     doros-block.sh              # generated from blocklist.ts (`npm run helper:generate`), committed
@@ -586,11 +589,11 @@ Stop or finish the doro and it loads again. `cat /etc/hosts` shows the section o
 
 ## Phase 7: Notifications and packaging
 
-1. ✅ (7.1, user check pending) When the countdown hits 0 and the window is hidden, show a `Notification` ("Doro done 🍅,
+1. ✅ (7.1, user-verified) When the countdown hits 0 and the window is hidden, show a `Notification` ("Doro done 🍅,
    log it?"). Clicking it shows the window, where the existing completion flow (log, upload image) runs.
    🧑 The user allows notifications.
 2. `electron-builder.yml`: ✅ `mac.identity: "-"` (ad-hoc signed since 7.1; was `null`, unsigned), ✅ Dock icon stays visible (no
-   `LSUIElement`), ⏳ tomato `.icns` (the app still uses the default Electron icon), ✅ the `doros`
+   `LSUIElement`), ✅ tomato `.icns` (7.2, `electron/assets/icon.icns`), ✅ the `doros`
    protocol (Phase 2), ✅ resvg packaged with its `.node` unpacked (Phase 4).
 3. ✅ `npm run desktop:build` produces `release/mac-arm64/Doros.app`. ⏳ 🧑 The user drags it to
    `/Applications` and right-clicks → Open the first time.
@@ -628,6 +631,32 @@ to Supabase, and find it in the feed on the **website** too.
   allow notifications, and so might any copy with the new code. That check is 🧑.
 - Checks: 20 failing tests / 175 `tsc` errors (identical set) as the baseline, +14 new passing
   tests; `tsc -p electron` clean; `npm run build` OK.
+- ✅ Verified by the user (2026-11-22) with the scratchpad build against local Vite: notifications
+  allowed, **Doro done 🍅** appeared at the end of a doro while the window was open behind other
+  apps (as designed: not in front counts). Clicking it (→ window in front on the log form) is
+  rechecked in the 7.3 install check.
+
+**Status / deviations from the plan (7.2 tomato `.icns`):**
+- `electron/icon/appIcon.ts` (pure) draws the icon as an SVG on Apple's 1024 px grid: an 824 px
+  rounded cream tile with a shadow, and a big glossy tomato in the tray's colors
+  (`TOMATO_COLORS`: `#E53935` body, `#43A047` calyx and stem). `npm run icon:generate`
+  (`electron/icon/generate.ts`, tsx) renders the 10 iconset PNGs (16–1024 px) with resvg and packs
+  **`electron/assets/icon.icns`** with `/usr/bin/iconutil`. The `.icns` is committed (like
+  `doros-block.sh`), so building doesn't need the generator. `--png <file>` also writes a 1024 px preview.
+- `electron-builder.yml`: `mac.icon: electron/assets/icon.icns` (it goes to
+  `Contents/Resources/icon.icns`, `CFBundleIconFile`), and the `.icns` is excluded from
+  `app.asar`. `electron/tsconfig.json` excludes `icon/` (build-time script, uses `import.meta`).
+- resvg runs with `loadSystemFonts: false` here: the icon has no text, and the font scan took ~2 s
+  per render.
+- Tests (5): the iconset names and pixel sizes iconutil expects, the colors, the grid (transparent
+  corner, opaque tile, red tomato at the centre at 1024 px), a 16 px render, and that the committed
+  `.icns` holds all 10 images (`ic04`, `ic05`, `ic07`–`ic14`, as iconutil writes them).
+- Checked on a scratchpad build: `CFBundleIconFile` = `icon.icns`, byte-identical to the committed
+  one, not in `app.asar`; electron-builder no longer warns "default Electron icon is used";
+  `codesign --verify --deep --strict` passes.
+- Dev (`npm run desktop:dev`) still shows Electron's icon in the Dock: it runs the generic Electron.app.
+- Checks: 20 failing tests / 175 `tsc` errors (identical set) as the baseline, +5 new passing
+  tests; `tsc -p electron` clean; `npm run build` OK.
 
 ---
 
@@ -642,7 +671,7 @@ to Supabase, and find it in the feed on the **website** too.
 ## Agent checklist per phase
 - [ ] Tests first for pure modules and new hooks (✅ done: `countdown`, `deepLink`, `trayMenu`,
       `useDesktopTimerSync`, `useTimerControls`, `useDesktopAuthCallback`, the `Login` desktop branch,
-      `tomatoIcon`, `settings`, `hostsFile`, `helperScript`, `blocker`, `doneNotice`)
+      `tomatoIcon`, `settings`, `hostsFile`, `helperScript`, `blocker`, `doneNotice`, `appIcon`)
 - [ ] `npm test`, `npx tsc --noEmit`, `npx tsc -p electron --noEmit`, and `npm run build` (web) all pass
       (no **new** failures: the baseline from `dev` is 20 failing tests in 7 files and 175 `tsc` errors)
 - [ ] Web behavior unchanged when `window.doros` is undefined

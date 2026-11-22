@@ -10,6 +10,7 @@ blocks distracting websites during a focus session, and notifies you when a doro
 |---|---|
 | `npm run desktop:dev` | Vite + `tsc -w` + Electron, window on `http://localhost:5173` |
 | `npm run desktop:build` | ad-hoc signed `release/mac-arm64/Doros.app` (no Apple certificate), which loads https://crush.quest |
+| `npm run icon:generate` | redraws `electron/assets/icon.icns` (the Dock/Finder tomato) from `electron/icon/appIcon.ts` |
 | `DOROS_URL=…` | points the window at another origin (e.g. the packaged app at local Vite) |
 
 ## Doro done notification
