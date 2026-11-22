@@ -136,8 +136,8 @@ Logging the doro: unchanged. The existing React + React Query mutation inserts i
 - **Doros last 30 seconds against local Vite** (`DEV_SHORT_TIMER_SECONDS` in `CreateDoro`; was 5 s,
   too short to try a blocked site during a doro). `.env` has `VITE_DEV_SHORT_TIMER=true`, and
   `CreateDoro` honours it only when `import.meta.env.DEV`, so `vite build` and crush.quest stay
-  at 25 minutes. A variable already in the shell beats `.env`, so `VITE_DEV_SHORT_TIMER=false npm run dev`
-  gives 25-minute doros against local Vite (checked: the injected `import.meta.env` says `"false"`). Handy for a full run (tray countdown, blocking in Phase 6, the "done"
+  at 25 minutes. For 25-minute doros against a local server without touching dev, serve a
+  production build: `npm run build && npx vite preview --port 4173` (see 7.3). Handy for a full run (tray countdown, blocking in Phase 6, the "done"
   notification in Phase 7). Seed `localStorage["timerState"]` with a later `endTime` when a
   longer session is needed.
 - The packaged app can be pointed at local Vite until desktop changes are deployed:
@@ -664,12 +664,15 @@ The user builds and installs; the agent doesn't rebuild `release/` or quit the u
    A locally built app has no quarantine flag, so Gatekeeper shouldn't ask; if macOS says it
    can't be opened, right-click → Open once. If the Dock still shows the old icon, `killall Dock`.
 3. **Until this branch is deployed, crush.quest has no desktop renderer code** (no desktop login,
-   tray sync, blocking or notification), so the check runs the installed app against local Vite
-   (`npm run dev` on 5173):
-   `DOROS_URL=http://localhost:5173 env -u ELECTRON_RUN_AS_NODE /Applications/Doros.app/Contents/MacOS/Doros`.
-   For a real 25-minute doro, restart Vite as `VITE_DEV_SHORT_TIMER=false npm run dev` (the user
-   asked for the full timer; otherwise a doro lasts 30 s against Vite). Same profile, so still logged in; same
-   bundle id, so notifications stay allowed; the installed site-blocking helper still matches.
+   tray sync, blocking or notification). The user wants a real 25-minute doro **and** to keep the
+   30 s short timer on the dev server, so the check runs against a local **production build**
+   (`import.meta.env.DEV` is false, so 25 minutes, like crush.quest) on port 4173, next to Vite on 5173:
+   `npm run build && npx vite preview --port 4173 --strictPort`, then
+   `DOROS_URL=http://localhost:4173 env -u ELECTRON_RUN_AS_NODE /Applications/Doros.app/Contents/MacOS/Doros`.
+   (Checked: preview serves `/create-doro`, the bundle has the desktop bridge and "25 minutes", no
+   short timer.) A new origin has its own localStorage, so **sign in once** (Google in the system
+   browser, back through `doros://`). Same bundle id, so notifications stay allowed; the installed
+   site-blocking helper still matches.
 4. If Launch at Login was on, untick and tick it again so it points at `/Applications`.
 5. Done when: logged in, a full doro with reddit blocked in a fresh tab (`Sites Blocked: Yes`),
    the notification at the end, click → log it, then the doro shows in the feed on
