@@ -8,6 +8,7 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  Notification,
   powerMonitor,
   shell,
   type IpcMainEvent,
@@ -15,6 +16,7 @@ import {
 import { createBlocker, inspectInstalledHelper, sudoHelperRunner, type Blocker } from "./blocker";
 import { IDLE_STATE, parseTimerState } from "./countdown";
 import { AuthCallbackRelay, DEEP_LINK_SCHEME, isAuthCallbackUrl } from "./deepLink";
+import { createDoneWatcher, doneNotice } from "./doneNotice";
 import { HELPER_INSTALL_PATH } from "./helperScript";
 import { IPC, type DesktopTimerState, type TrayCommand } from "./ipc";
 import { DEFAULT_SETTINGS, parseSettings, type DesktopSettings } from "./settings";
@@ -29,6 +31,8 @@ let mainWindow: BrowserWindow | null = null;
 let tray: DorosTray | null = null;
 let blocker: Blocker | null = null;
 let isQuitting = false;
+/** Held so its click handler isn't garbage-collected while it sits in Notification Center. */
+let doneNotification: Notification | null = null;
 
 /** electron/helper/*.sh: the repo copy in dev, app.asar.unpacked in the packaged app (sh can't read asar). */
 const helperFile = (name: string) =>
@@ -155,7 +159,27 @@ function registerIpc(): void {
 function timerChanged(state: DesktopTimerState): void {
   tray?.update(state);
   blocker?.setTimer(state);
+  doneWatcher.setTimer(state);
 }
+
+/**
+ * "Doro done 🍅" when a focus session ends, unless the Doros window is already in front.
+ * Clicking it opens the doro form, where the web app's completion flow (log, image) runs.
+ * macOS delivers notifications only to a signed app, hence the ad-hoc signature
+ * (electron-builder.yml); the first one asks the user to allow them.
+ */
+function showDoneNotification(task: string): void {
+  if (mainWindow?.isVisible() && mainWindow.isFocused()) return;
+  if (!Notification.isSupported()) return;
+  doneNotification?.close();
+  const notification = new Notification(doneNotice(task));
+  notification.on("click", () => sendTrayCommand("start"));
+  notification.on("failed", (_e, error) => console.error(`[doros] couldn't show the done notification: ${error}`));
+  notification.show();
+  doneNotification = notification;
+}
+
+const doneWatcher = createDoneWatcher(showDoneNotification);
 
 /** Tray menu → renderer timer. Pause/resume/stop work with the window hidden. */
 function sendTrayCommand(cmd: TrayCommand): void {
@@ -277,6 +301,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
+    doneWatcher.dispose();
     unblockOnQuit();
   });
 
@@ -317,6 +342,7 @@ if (!app.requestSingleInstanceLock()) {
     // The countdown is computed from endTime, so after sleep one redraw is enough.
     powerMonitor.on("resume", () => {
       tray?.render();
+      doneWatcher.check(); // Node's timers don't count sleep; endTime may have passed
       void blocker?.refresh(); // a session may have ended while the Mac slept
     });
   });

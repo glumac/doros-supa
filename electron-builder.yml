@@ -30,5 +30,10 @@ protocols:
       - doros
 mac:
   target: dir
-  identity: null
+  # Ad-hoc signature ("-"): no Apple certificate or notarization, but a properly sealed
+  # bundle. macOS delivers notifications ("Doro done") only to signed apps, and an unsigned
+  # build is only linker-signed. Hardened runtime would reject Electron's frameworks
+  # under an ad-hoc signature.
+  identity: "-"
+  hardenedRuntime: false
   category: public.app-category.productivity

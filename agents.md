@@ -229,7 +229,7 @@ desktop branches in components) **follows all the rules above**. It must be a no
 `window.doros` is undefined, so the web app at https://crush.quest behaves exactly as before.
 
 **Scripts:** `npm run desktop:dev` (Vite + `tsc -w` + Electron on `http://localhost:5173`),
-`npm run desktop:build` (packaged, unsigned `.app` in `release/`, which loads https://crush.quest).
+`npm run desktop:build` (packaged, ad-hoc signed `.app` in `release/`, which loads https://crush.quest).
 Set `DOROS_URL` to point the window at a different origin.
 
 ---

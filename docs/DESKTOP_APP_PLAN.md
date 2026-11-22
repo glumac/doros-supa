@@ -20,7 +20,7 @@ permission dialog, or the Supabase dashboard.
 | 4. Tomato with the countdown inside it | ✅ done (`b7da574`), user-verified |
 | 5. Tray menu | ✅ done (`8d6c50e`), user-verified (blocking items belong to Phase 6) |
 | 6. Website blocking | ✅ done (6a+6b `63a0a3a`, 6c+6d `210041c`), user-verified; follow-up: tabs open before the block keep working (see 6c+6d notes) |
-| 7. Notifications and packaging | ⏳ (unsigned `.app`, Dock icon, `doros` protocol already done; see the Phase 7 list) |
+| 7. Notifications and packaging | ⏳ 7.1 notification built (see 7.1 status), 🧑 user check pending; 7.2 `.icns` and 7.3 install to do |
 
 ---
 
@@ -38,7 +38,7 @@ permission dialog, or the Supabase dashboard.
 | Website blocking | Edit `/etc/hosts` through a root-owned helper script allowed by a `sudoers.d` rule | Works in every browser and needs no extension. Blocking by IP with `pf` fails because these sites sit behind CDNs. |
 | When to block | Only while a **focus** timer is running, plus a manual "Block sites now" toggle in the tray | Default Pomodoro behavior. |
 | Closing the window | **Hides** it, so the timer keeps running in the hidden renderer. Quit is in the tray menu. | The tray needs the renderer to stay alive. |
-| Scope | **Personal use, one Mac.** No signing, notarization, auto-update, or Windows/Linux support. | That's what was asked for. |
+| Scope | **Personal use, one Mac.** No Apple certificate, notarization, auto-update, or Windows/Linux support. (Phase 7: the build is **ad-hoc** signed, `identity: "-"`, because macOS won't deliver notifications to an unsigned app.) | That's what was asked for. |
 
 ### Block list
 
@@ -80,6 +80,7 @@ doros-supa/
     deepLink.ts                 # pure: isAuthCallbackUrl(), AuthCallbackRelay (buffers until renderer listens)
     tomatoIcon.ts               # pure: buildSvg(text, variant) → string; renderPng() → PNG (tray.ts → nativeImage)
     countdown.ts                # pure: remainingMs(timerState, now), formatMMSS(ms)
+    doneNotice.ts               # pure: createDoneWatcher() + doneNotice(task) for "Doro done 🍅" (Phase 7)
     hostsFile.ts                # pure: addBlock(text, domains) / removeBlock(text)
     blocker.ts                  # shouldBlock() + createBlocker(): sudo -n /Library/PrivilegedHelperTools/doros-block on|off|status
     README.md                   # desktop setup, site blocking, known limitations (Phase 6d)
@@ -585,10 +586,10 @@ Stop or finish the doro and it loads again. `cat /etc/hosts` shows the section o
 
 ## Phase 7: Notifications and packaging
 
-1. When the countdown hits 0 and the window is hidden, show a `Notification` ("Doro done 🍅,
+1. ✅ (7.1, user check pending) When the countdown hits 0 and the window is hidden, show a `Notification` ("Doro done 🍅,
    log it?"). Clicking it shows the window, where the existing completion flow (log, upload image) runs.
    🧑 The user allows notifications.
-2. `electron-builder.yml`: ✅ `mac.identity: null` (unsigned), ✅ Dock icon stays visible (no
+2. `electron-builder.yml`: ✅ `mac.identity: "-"` (ad-hoc signed since 7.1; was `null`, unsigned), ✅ Dock icon stays visible (no
    `LSUIElement`), ⏳ tomato `.icns` (the app still uses the default Electron icon), ✅ the `doros`
    protocol (Phase 2), ✅ resvg packaged with its `.node` unpacked (Phase 4).
 3. ✅ `npm run desktop:build` produces `release/mac-arm64/Doros.app`. ⏳ 🧑 The user drags it to
@@ -596,6 +597,37 @@ Stop or finish the doro and it loads again. `cat /etc/hosts` shows the section o
 
 **Done when:** in the installed app you can log in, do a full doro with sites blocked, see it logged
 to Supabase, and find it in the feed on the **website** too.
+
+**Status / deviations from the plan (7.1 notification):**
+- **The build is ad-hoc signed now (`mac.identity: "-"`, `hardenedRuntime: false`), not unsigned.**
+  Electron 45 posts notifications through `UNUserNotificationCenter`, and its docs say macOS
+  notification APIs need a code-signed app; with `identity: null` the bundle is only
+  linker-signed (`Info.plist=not bound`, `Sealed Resources=none`), so notifications would never
+  arrive. Ad-hoc still needs no Apple certificate or notarization. Hardened runtime is off because
+  with an ad-hoc signature it rejects Electron's pre-signed frameworks (electron-builder docs).
+  Checked on a scratchpad build: `codesign -dv` → `Identifier=com.doros.desktop`, `flags=0x2(adhoc)`,
+  Info.plist bound, sealed resources; `codesign --verify --deep --strict` passes. The bundle id is
+  unchanged, so the permission the user grants carries over to the installed app.
+- `electron/doneNotice.ts` (pure, 14 Vitest tests): `createDoneWatcher(onDone)` fires once per
+  focus session whose `endTime` passes, from main's own timeout **or** when the renderer reports
+  `idle` after `endTime` (whichever comes first). Idle or paused **before** the end (cancel,
+  pause, the navigation reset on reload) doesn't count. Each `endTime` fires at most once, so a
+  reloaded page re-sending the session can't repeat it. Node timers don't count sleep, so main
+  also calls `check()` on `powerMonitor` `resume`.
+- **Shown unless the window is visible and focused** (plan: "if the window is hidden"). A window
+  that's open behind another app is just as unseen. Title `Doro done 🍅`, body `<task>: log it?`
+  (`Log it?` without a task), default sound.
+- **Clicking it sends the existing `start` tray command:** main shows the window, and the
+  renderer (idle, since the doro is waiting to be logged) navigates to `/create-doro`, which shows
+  the completion form (log, image). If a new doro is already running, it just shows the window.
+  No bridge change. The notification object is kept in main so its click handler isn't
+  garbage-collected; a newer one replaces (closes) the older one.
+- The renderer is unchanged, so the web app is unaffected. Like the tray, this needs the desktop
+  renderer code, so until it's deployed the check runs against local Vite.
+- **Not launched by the agent:** the first notification from `com.doros.desktop` asks the user to
+  allow notifications, and so might any copy with the new code. That check is 🧑.
+- Checks: 20 failing tests / 175 `tsc` errors (identical set) as the baseline, +14 new passing
+  tests; `tsc -p electron` clean; `npm run build` OK.
 
 ---
 
@@ -610,7 +642,7 @@ to Supabase, and find it in the feed on the **website** too.
 ## Agent checklist per phase
 - [ ] Tests first for pure modules and new hooks (✅ done: `countdown`, `deepLink`, `trayMenu`,
       `useDesktopTimerSync`, `useTimerControls`, `useDesktopAuthCallback`, the `Login` desktop branch,
-      `tomatoIcon`, `settings`, `hostsFile`, `helperScript`, `blocker`)
+      `tomatoIcon`, `settings`, `hostsFile`, `helperScript`, `blocker`, `doneNotice`)
 - [ ] `npm test`, `npx tsc --noEmit`, `npx tsc -p electron --noEmit`, and `npm run build` (web) all pass
       (no **new** failures: the baseline from `dev` is 20 failing tests in 7 files and 175 `tsc` errors)
 - [ ] Web behavior unchanged when `window.doros` is undefined

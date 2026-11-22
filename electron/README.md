@@ -1,7 +1,7 @@
 # Doros desktop (macOS)
 
-A thin Electron shell around the Doros web app. It adds a tomato countdown in the menu bar and
-blocks distracting websites during a focus session. The design and its history are in
+A thin Electron shell around the Doros web app. It adds a tomato countdown in the menu bar,
+blocks distracting websites during a focus session, and notifies you when a doro is done. The design and its history are in
 [`docs/DESKTOP_APP_PLAN.md`](../docs/DESKTOP_APP_PLAN.md).
 
 ## Run and build
@@ -9,8 +9,16 @@ blocks distracting websites during a focus session. The design and its history a
 | | |
 |---|---|
 | `npm run desktop:dev` | Vite + `tsc -w` + Electron, window on `http://localhost:5173` |
-| `npm run desktop:build` | unsigned `release/mac-arm64/Doros.app`, which loads https://crush.quest |
+| `npm run desktop:build` | ad-hoc signed `release/mac-arm64/Doros.app` (no Apple certificate), which loads https://crush.quest |
 | `DOROS_URL=…` | points the window at another origin (e.g. the packaged app at local Vite) |
+
+## Doro done notification
+
+When a focus session reaches 0 and the Doros window isn't in front, macOS shows **Doro done 🍅**
+with the task name. Clicking it opens the doro form to log it. The first one asks to allow
+notifications from Doros (System Settings → Notifications → Doros changes it later). macOS only
+delivers notifications to a signed app, so the build is ad-hoc signed (`identity: "-"` in
+`electron-builder.yml`); an unsigned build would never show one.
 
 ## Website blocking
 
