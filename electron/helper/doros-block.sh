@@ -46,6 +46,24 @@ block_section() {
 :: m.reddit.com
 0.0.0.0 news.ycombinator.com
 :: news.ycombinator.com
+0.0.0.0 nytimes.com
+:: nytimes.com
+0.0.0.0 www.nytimes.com
+:: www.nytimes.com
+0.0.0.0 m.nytimes.com
+:: m.nytimes.com
+0.0.0.0 facebook.com
+:: facebook.com
+0.0.0.0 www.facebook.com
+:: www.facebook.com
+0.0.0.0 m.facebook.com
+:: m.facebook.com
+0.0.0.0 web.facebook.com
+:: web.facebook.com
+0.0.0.0 instagram.com
+:: instagram.com
+0.0.0.0 www.instagram.com
+:: www.instagram.com
 # END DOROS BLOCK
 DOROS_EOF
 }
