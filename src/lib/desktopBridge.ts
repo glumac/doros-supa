@@ -54,6 +54,8 @@ export interface TimerSnapshot {
   inProgress: boolean;
   isActive: boolean;
   isPaused: boolean;
+  /** Finished, waiting to be logged or discarded. */
+  completed: boolean;
   task: string;
 }
 
@@ -65,14 +67,16 @@ export interface SavedTimerTimes {
 
 /**
  * Maps the web app's timer (DoroContext + the saved timerState) to the bridge state.
- * The web app has no break timer, so the phase is only "idle" or "focus". A finished doro
- * waiting to be logged is idle: its countdown is over.
+ * The web app has no break timer, so the phase is "idle", "focus" or, for a finished doro
+ * waiting to be logged or discarded, "done".
  */
 export function toDesktopTimerState(
   timer: TimerSnapshot,
   saved: SavedTimerTimes | null,
 ): DesktopTimerState {
-  if (!timer.inProgress || !timer.isActive) return IDLE_TIMER_STATE;
+  if (!timer.inProgress || !timer.isActive) {
+    return timer.completed ? { phase: "done", isPaused: false, task: timer.task } : IDLE_TIMER_STATE;
+  }
   const state: DesktopTimerState = { phase: "focus", isPaused: timer.isPaused, task: timer.task };
   if (timer.isPaused) {
     if (saved?.pausedTimeLeft !== undefined) state.pausedTimeLeft = saved.pausedTimeLeft;

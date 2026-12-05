@@ -41,6 +41,20 @@ describe("buildSvg", () => {
     expect(svg).toContain(`fill="${TOMATO_COLORS.leaf}"`);
   });
 
+  it("done: the round red tomato with a green check badge, no text", () => {
+    const svg = buildSvg("", "done");
+    expect(svg).toContain('width="22" height="22"');
+    expect(svg).not.toContain("<text");
+    expect(svg).toContain(`fill="${TOMATO_COLORS.body}"`);
+    expect(svg).toContain(`fill="${TOMATO_COLORS.badge}"`);
+    expect(svg).toMatch(/<path d="[^"]*" fill="none" stroke="#FFFFFF"/); // the check
+    expect(svg).not.toContain("opacity");
+  });
+
+  it("done ignores any text it's given", () => {
+    expect(buildSvg("0", "done")).toBe(buildSvg("", "done"));
+  });
+
   it("idle ignores any text it's given", () => {
     expect(buildSvg("25", "idle")).toBe(buildSvg("", "idle"));
   });
@@ -60,6 +74,7 @@ describe("buildSvg", () => {
     ["focus", "25"],
     ["paused", "25"],
     ["idle", ""],
+    ["done", ""],
   ] as const)("matches the snapshot: %s", (variant, text) => {
     expect(buildSvg(text, variant)).toMatchSnapshot();
   });
@@ -70,6 +85,7 @@ describe("tomatoSize", () => {
     expect(tomatoSize("focus")).toEqual({ width: 22, height: 22 });
     expect(tomatoSize("paused")).toEqual({ width: 22, height: 22 });
     expect(tomatoSize("idle")).toEqual({ width: 18, height: 18 });
+    expect(tomatoSize("done")).toEqual({ width: 22, height: 22 });
   });
 });
 

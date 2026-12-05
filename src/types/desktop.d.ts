@@ -3,7 +3,8 @@
 // in a normal browser it is undefined.
 
 export interface DesktopTimerState {
-  phase: "idle" | "focus" | "break";
+  /** done: the doro finished and waits to be logged or discarded. */
+  phase: "idle" | "focus" | "break" | "done";
   /** Epoch ms when the running session ends. */
   endTime?: number;
   /** Ms left while paused. */

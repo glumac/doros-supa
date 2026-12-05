@@ -4,17 +4,17 @@
 import type { DesktopTimerState } from "./ipc";
 
 const MAX_TASK_LENGTH = 200;
-const PHASES: ReadonlyArray<DesktopTimerState["phase"]> = ["idle", "focus", "break"];
+const PHASES: ReadonlyArray<DesktopTimerState["phase"]> = ["idle", "focus", "break", "done"];
 
 export const IDLE_STATE: DesktopTimerState = { phase: "idle", isPaused: false, task: "" };
 
 export function isRunning(state: DesktopTimerState): boolean {
-  return state.phase !== "idle" && !state.isPaused;
+  return (state.phase === "focus" || state.phase === "break") && !state.isPaused;
 }
 
 /** Ms left in the session at `now`, clamped to 0. */
 export function remainingMs(state: DesktopTimerState, now: number): number {
-  if (state.phase === "idle") return 0;
+  if (state.phase === "idle" || state.phase === "done") return 0;
   const left = state.isPaused ? state.pausedTimeLeft : state.endTime !== undefined ? state.endTime - now : undefined;
   return left === undefined ? 0 : Math.max(0, left);
 }

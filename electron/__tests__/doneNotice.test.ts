@@ -62,6 +62,16 @@ describe("createDoneWatcher", () => {
     expect(done).toEqual(["write"]);
   });
 
+  it("fires once when the renderer reports done after endTime, before its own timer did", () => {
+    const s = focus(1000);
+    watcher.setTimer(s);
+    vi.setSystemTime(s.endTime! + 5);
+    watcher.setTimer({ phase: "done", isPaused: false, task: "write" });
+    watcher.setTimer({ phase: "done", isPaused: false, task: "write" });
+    vi.advanceTimersByTime(5000);
+    expect(done).toEqual(["write"]);
+  });
+
   it("fires when idle arrives after endTime before its own timer did", () => {
     const s = focus(1000);
     watcher.setTimer(s);

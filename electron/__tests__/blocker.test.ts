@@ -23,19 +23,30 @@ const paused: DesktopTimerState = { phase: "focus", pausedTimeLeft: 60_000, isPa
 
 describe("shouldBlock", () => {
   it("blocks only while a focus session is running, or when forced", () => {
-    expect(shouldBlock(focus(), false, Date.now())).toBe(true);
-    expect(shouldBlock(paused, false, Date.now())).toBe(false);
-    expect(shouldBlock(idle, false, Date.now())).toBe(false);
-    expect(shouldBlock({ ...focus(), phase: "break" }, false, Date.now())).toBe(false);
-    expect(shouldBlock(idle, true, Date.now())).toBe(true);
-    expect(shouldBlock(paused, true, Date.now())).toBe(true);
+    expect(shouldBlock(focus(), null, Date.now())).toBe(true);
+    expect(shouldBlock(paused, null, Date.now())).toBe(false);
+    expect(shouldBlock(idle, null, Date.now())).toBe(false);
+    expect(shouldBlock({ ...focus(), phase: "break" }, null, Date.now())).toBe(false);
+    expect(shouldBlock(idle, "block", Date.now())).toBe(true);
+    expect(shouldBlock(paused, "block", Date.now())).toBe(true);
+    expect(shouldBlock({ phase: "done", isPaused: false, task: "write" }, null, Date.now())).toBe(false);
+  });
+
+  it("Unblock Sites Now overrides a running focus session", () => {
+    expect(shouldBlock(focus(), "unblock", Date.now())).toBe(false);
+  });
+
+  it("doesn't block a focus session when blocking during focus is off, but still honors Block Sites Now", () => {
+    expect(shouldBlock(focus(), null, Date.now(), false)).toBe(false);
+    expect(shouldBlock(focus(), "block", Date.now(), false)).toBe(true);
+    expect(shouldBlock(idle, "block", Date.now(), false)).toBe(true);
   });
 
   it("stops blocking once endTime has passed, even if the renderer never says so", () => {
     const s = focus(1000);
-    expect(shouldBlock(s, false, s.endTime! - 1)).toBe(true);
-    expect(shouldBlock(s, false, s.endTime!)).toBe(false);
-    expect(shouldBlock({ ...s, endTime: undefined }, false, Date.now())).toBe(false);
+    expect(shouldBlock(s, null, s.endTime! - 1)).toBe(true);
+    expect(shouldBlock(s, null, s.endTime!)).toBe(false);
+    expect(shouldBlock({ ...s, endTime: undefined }, null, Date.now())).toBe(false);
   });
 });
 
@@ -107,7 +118,7 @@ describe("createBlocker", () => {
     helper.install = "outdated";
     await blocker.start();
     expect(helper.calls).toEqual(["status"]);
-    expect(blocker.status()).toEqual({ setup: "ready", outdated: true, blocked: false, manual: false, error: null });
+    expect(blocker.status()).toEqual({ setup: "ready", outdated: true, blocked: false, override: null, error: null });
   });
 
   it("blocks once when a focus session starts, not on every update", async () => {
@@ -191,26 +202,142 @@ describe("createBlocker", () => {
     expect(resumed.blocker.status().blocked).toBe(true);
   });
 
-  it("Block Sites Now: blocks right away and unblocks right away when idle", async () => {
+  it("Block Sites Now when idle blocks right away; Unblock Sites Now unblocks right away", async () => {
     const { blocker, helper } = setup();
     await blocker.start();
-    blocker.setManual(true);
+    blocker.setBlockedNow(true);
     await blocker.settled();
-    expect(blocker.status()).toMatchObject({ manual: true, blocked: true });
-    blocker.setManual(false);
+    expect(blocker.status()).toMatchObject({ override: "block", blocked: true });
+    blocker.setBlockedNow(false);
     await blocker.settled();
     expect(onOff(helper.calls)).toEqual(["on", "off"]);
-    expect(blocker.status()).toMatchObject({ manual: false, blocked: false });
+    expect(blocker.status()).toMatchObject({ override: null, blocked: false });
   });
 
-  it("Block Sites Now off during a focus session keeps the sites blocked", async () => {
+  it("a manual block outlasts a focus session", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setBlockedNow(true);
+    blocker.setTimer(focus());
+    await blocker.settled();
+    blocker.setTimer(idle);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onOff(helper.calls)).toEqual(["on"]);
+    expect(blocker.status()).toMatchObject({ override: "block", blocked: true });
+  });
+
+  it("Unblock Sites Now during a focus session unblocks right away, for the rest of that session", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    const session = focus();
+    blocker.setTimer(session);
+    await blocker.settled();
+    blocker.setBlockedNow(false);
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off"]);
+    expect(blocker.status()).toMatchObject({ override: "unblock", blocked: false });
+    // Pause and resume are the same session.
+    blocker.setTimer({ ...session, endTime: undefined, isPaused: true, pausedTimeLeft: 60_000 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    blocker.setTimer(focus());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onOff(helper.calls)).toEqual(["on", "off"]);
+  });
+
+  it("after Unblock Sites Now, the next focus session blocks again", async () => {
     const { blocker, helper } = setup();
     await blocker.start();
     blocker.setTimer(focus());
-    blocker.setManual(true);
-    blocker.setManual(false);
+    await blocker.settled();
+    blocker.setBlockedNow(false);
+    blocker.setTimer(idle);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(blocker.status().override).toBe(null);
+    blocker.setTimer(focus());
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off", "on"]);
+    expect(blocker.status().blocked).toBe(true);
+  });
+
+  it("after Unblock Sites Now, the next session blocks again even if the renderer missed the end", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setTimer(focus(1000));
+    await blocker.settled();
+    blocker.setBlockedNow(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    blocker.setTimer(focus());
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off", "on"]);
+  });
+
+  it("Unblock Sites Now survives a page reload (idle, then focus again)", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setTimer(focus());
+    await blocker.settled();
+    blocker.setBlockedNow(false);
+    blocker.setTimer(idle);
+    blocker.setTimer(focus());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onOff(helper.calls)).toEqual(["on", "off"]);
+    expect(blocker.status().override).toBe("unblock");
+  });
+
+  it("Block Sites Now after unblocking a focus session blocks it again", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setTimer(focus());
+    await blocker.settled();
+    blocker.setBlockedNow(false);
+    await blocker.settled();
+    blocker.setBlockedNow(true);
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off", "on"]);
+    expect(blocker.status()).toMatchObject({ override: null, blocked: true });
+  });
+
+  it("Block Sites During Focus off: a focus session doesn't block", async () => {
+    const { blocker, helper } = setup(fakeHelper(), { blockDuringFocus: false });
+    await blocker.start();
+    blocker.setTimer(focus());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onOff(helper.calls)).toEqual([]);
+    expect(blocker.status().blocked).toBe(false);
+  });
+
+  it("turning Block Sites During Focus off mid-session unblocks right away; on again blocks", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setTimer(focus());
+    await blocker.settled();
+    blocker.setBlockDuringFocus(false);
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off"]);
+    expect(blocker.status().blocked).toBe(false);
+    blocker.setBlockDuringFocus(true);
+    await blocker.settled();
+    expect(onOff(helper.calls)).toEqual(["on", "off", "on"]);
+    expect(blocker.status().blocked).toBe(true);
+  });
+
+  it("Block Sites During Focus off keeps a manual block", async () => {
+    const { blocker, helper } = setup();
+    await blocker.start();
+    blocker.setBlockedNow(true);
+    blocker.setTimer(focus());
+    blocker.setBlockDuringFocus(false);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(onOff(helper.calls)).toEqual(["on"]);
+    expect(blocker.status().blocked).toBe(true);
+  });
+
+  it("after a crash with Block Sites During Focus off, a running session doesn't keep the leftover block", async () => {
+    const { blocker, helper } = setup(fakeHelper(true), { blockDuringFocus: false });
+    await blocker.start();
+    blocker.setTimer(focus());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(onOff(helper.calls)).toEqual(["off"]);
   });
 
   it("reports a failed change and tries again on the next change", async () => {
@@ -240,20 +367,20 @@ describe("createBlocker", () => {
     const { blocker, helper } = setup();
     helper.install = "missing";
     await blocker.start();
-    blocker.setManual(true);
+    blocker.setBlockedNow(true);
     await blocker.settled();
     expect(helper.calls).toEqual([]);
     helper.install = "current";
     await blocker.refresh();
-    expect(blocker.status()).toMatchObject({ setup: "ready", blocked: true, manual: true });
+    expect(blocker.status()).toMatchObject({ setup: "ready", blocked: true, override: "block" });
   });
 
   it("never runs two helper calls at once", async () => {
     const { blocker, helper } = setup();
     await blocker.start();
     for (let i = 0; i < 5; i++) {
-      blocker.setManual(true);
-      blocker.setManual(false);
+      blocker.setBlockedNow(true);
+      blocker.setBlockedNow(false);
     }
     blocker.setTimer(focus());
     void blocker.refresh();

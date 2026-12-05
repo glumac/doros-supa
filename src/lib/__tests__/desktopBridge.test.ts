@@ -81,14 +81,22 @@ describe("desktopBridge", () => {
   });
 
   describe("toDesktopTimerState", () => {
-    const base = { inProgress: true, isActive: true, isPaused: false, task: "write chapter 3" };
+    const base = { inProgress: true, isActive: true, isPaused: false, completed: false, task: "write chapter 3" };
 
     it("is idle when no doro is in progress", () => {
       const idle = { phase: "idle", isPaused: false, task: "" };
       expect(toDesktopTimerState({ ...base, inProgress: false, isActive: false }, null)).toEqual(idle);
       expect(toDesktopTimerState({ ...base, isActive: false }, { endTime: 5 })).toEqual(idle);
-      // Finished, waiting to be logged: the timer itself is no longer running.
       expect(toDesktopTimerState({ ...base, inProgress: false }, { endTime: 5 })).toEqual(idle);
+    });
+
+    it("is done while a finished doro waits to be logged or discarded", () => {
+      const finished = { ...base, inProgress: false, isActive: false, completed: true };
+      expect(toDesktopTimerState(finished, { endTime: 5 })).toEqual({
+        phase: "done",
+        isPaused: false,
+        task: "write chapter 3",
+      });
     });
 
     it("sends the saved endTime while running", () => {

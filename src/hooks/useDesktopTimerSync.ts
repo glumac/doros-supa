@@ -11,7 +11,7 @@ export interface DesktopTimerControls {
 }
 
 function runCommand(cmd: TrayCommand, state: DesktopTimerState, controls: DesktopTimerControls): void {
-  const active = state.phase !== "idle";
+  const active = state.phase === "focus" || state.phase === "break";
   if (cmd === "pause" && active && !state.isPaused) controls.pause();
   else if (cmd === "resume" && active && state.isPaused) controls.resume();
   else if (cmd === "stop" && active) controls.stop();

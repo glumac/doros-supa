@@ -21,13 +21,23 @@ notifications from Doros (System Settings → Notifications → Doros changes it
 delivers notifications to a signed app, so the build is ad-hoc signed (`identity: "-"` in
 `electron-builder.yml`); an unsigned build would never show one.
 
+Until you log or discard the finished doro, the menu bar tomato wears a green check badge and
+the tray menu offers **Log Doro…**. The web app reports this as the `"done"` phase, so the badge
+needs a desktop app and a web deploy that both know it.
+
 ## Website blocking
 
-While a focus session runs (not while it's paused), or while **Block Sites Now** is ticked in the
-tray menu, Doros adds a `# BEGIN DOROS BLOCK` … `# END DOROS BLOCK` section to `/etc/hosts`.
+While a focus session runs (not while it's paused), or after **Block Sites Now** in the tray
+menu, Doros adds a `# BEGIN DOROS BLOCK` … `# END DOROS BLOCK` section to `/etc/hosts`.
 The section points the sites in [`blocklist.ts`](blocklist.ts) at `0.0.0.0` and `::`. The
 section is removed a few seconds after the session ends, is paused, or is cancelled. It's also
 removed when Doros quits, and on the next launch after a crash.
+
+The tray menu item follows the real state: **Unblock Sites Now** while the sites are blocked,
+**Block Sites Now** while they aren't. Unblocking during a doro lasts for the rest of that doro;
+the next one blocks again. To keep the sites open during every doro (say, while you need
+reference videos on a blocked site), untick **Block Sites During Focus**. Doros remembers that
+choice, and **Block Sites Now** still works while it's off.
 
 **One-time setup.** Doros never asks for your password. It runs a small root helper through
 `sudo -n`, and you install that helper yourself once:
@@ -59,5 +69,5 @@ helper and the sudoers rule).
   pools** (or quit and reopen Chrome). Chrome also caches DNS for about a minute.
 - A VPN, or a custom DNS-over-HTTPS profile or browser setting, can bypass `/etc/hosts`.
 - Blocking only happens while the desktop app is running. The web app alone can't block sites.
-- It's a speed bump, not a lock: you can untick Block Sites Now, cancel the doro, or edit
-  `/etc/hosts` yourself.
+- It's a speed bump, not a lock: you can click Unblock Sites Now, untick Block Sites During
+  Focus, cancel the doro, or edit `/etc/hosts` yourself.

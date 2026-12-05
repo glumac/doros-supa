@@ -229,8 +229,9 @@ function registerShowShortcut(): void {
   tray?.setShowShortcut(ok ? SHOW_SHORTCUT : undefined);
 }
 
-function startBlocker(): void {
+function startBlocker(blockDuringFocus: boolean): void {
   blocker = createBlocker({
+    blockDuringFocus,
     run: sudoHelperRunner(HELPER_INSTALL_PATH),
     inspect: () => inspectInstalledHelper(HELPER_INSTALL_PATH, helperFile("doros-block.sh")),
     onChange: (status) => tray?.setBlocking(status),
@@ -323,22 +324,24 @@ if (!app.requestSingleInstanceLock()) {
     if (app.isPackaged) app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
     registerIpc();
     mainWindow = createWindow();
+    const settings = loadSettings();
     tray = createTray(
       {
         command: sendTrayCommand,
         showWindow,
         quit: () => app.quit(),
-        setBlockManual: (on) => blocker?.setManual(on),
+        setBlockedNow: (on) => blocker?.setBlockedNow(on),
+        setBlockDuringFocus: (on) => blocker?.setBlockDuringFocus(on),
         setUpBlocking: () => void showBlockingSetup(),
         ...(app.isPackaged ? {} : { pasteAuthCallback: () => void pasteAuthCallbackFromClipboard() }),
       },
-      loadSettings(),
+      settings,
       saveSettings,
       app.isPackaged ? loginItem : undefined,
     );
     registerShowShortcut();
     // Cleans up a block left behind by a crash, unless a focus session is still running.
-    startBlocker();
+    startBlocker(settings.blockDuringFocus);
     // The countdown is computed from endTime, so after sleep one redraw is enough.
     powerMonitor.on("resume", () => {
       tray?.render();

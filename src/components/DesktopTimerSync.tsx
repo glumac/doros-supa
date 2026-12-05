@@ -11,11 +11,11 @@ import DoroContext from "../utils/DoroContext";
  * Must sit inside the DoroContext provider.
  */
 const DesktopTimerSync = () => {
-  const { inProgress, isActive, isPaused, task } = useContext(DoroContext);
+  const { inProgress, isActive, isPaused, completed, task } = useContext(DoroContext);
   const { pauseTimer, resumeTimer, stopTimer } = useTimerControls();
   const navigate = useNavigate();
 
-  const state = toDesktopTimerState({ inProgress, isActive, isPaused, task }, readSavedTimerTimes());
+  const state = toDesktopTimerState({ inProgress, isActive, isPaused, completed, task }, readSavedTimerTimes());
   useDesktopTimerSync(state, {
     pause: pauseTimer,
     resume: resumeTimer,

@@ -31,7 +31,7 @@ const TICK_MS = 1000;
 const IMAGE_CACHE_SIZE = 200;
 
 const menuKey = (s: DesktopTimerState, settings: DesktopSettings, extra: unknown[]) =>
-  JSON.stringify([s.phase, s.isPaused, s.task, settings.countdownInTomato, ...extra]);
+  JSON.stringify([s.phase, s.isPaused, s.task, settings.countdownInTomato, settings.blockDuringFocus, ...extra]);
 
 /** 1× and 2× renders, so the text is crisp on Retina and non-Retina menu bars alike. */
 function drawTomato(key: string): NativeImage {
@@ -97,7 +97,15 @@ export function createTray(
   const render = () => {
     const ms = remainingMs(state, Date.now());
     const time = formatMMSS(ms);
-    const variant: TomatoVariant = state.phase === "idle" ? "idle" : state.isPaused ? "paused" : "focus";
+    const variant: TomatoVariant =
+      state.phase === "idle" || state.phase === "done" ? state.phase : state.isPaused ? "paused" : "focus";
+    if (variant === "done") {
+      // The check badge stays until the doro is logged or discarded (whatever the tomato style).
+      setImage("done", "");
+      setTitle(drawFailed ? "✓" : "");
+      setToolTip("Doros: doro done, log it");
+      return;
+    }
     const inside = variant !== "idle" && settings.countdownInTomato;
     // Inside the round tomato: minutes left, or seconds in the last minute.
     setImage(inside ? variant : "idle", inside ? trayLabel(ms) : "");
@@ -116,12 +124,14 @@ export function createTray(
     const menuActions: TrayMenuActions = {
       ...actions,
       setCountdownInTomato,
+      ...(actions.setBlockDuringFocus ? { setBlockDuringFocus } : {}),
       ...(loginItem ? { setLaunchAtLogin } : {}),
     };
     tray.setContextMenu(
       Menu.buildFromTemplate(
         buildTrayMenu(state, menuActions, {
           countdownInTomato: settings.countdownInTomato,
+          blockDuringFocus: settings.blockDuringFocus,
           launchAtLogin,
           ...(showShortcut ? { showShortcut } : {}),
           ...(blocking ? { blocking } : {}),
@@ -133,6 +143,13 @@ export function createTray(
   function setLaunchAtLogin(on: boolean) {
     loginItem?.set(on);
     rebuildMenu(); // the checkbox shows what macOS actually did
+  }
+
+  function setBlockDuringFocus(on: boolean) {
+    settings = { ...settings, blockDuringFocus: on };
+    saveSettings(settings);
+    actions.setBlockDuringFocus?.(on);
+    rebuildMenu();
   }
 
   function setCountdownInTomato(on: boolean) {

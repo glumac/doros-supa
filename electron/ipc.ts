@@ -2,7 +2,8 @@
 // Mirrored for the renderer by src/types/desktop.d.ts — keep the two in sync.
 
 export interface DesktopTimerState {
-  phase: "idle" | "focus" | "break";
+  /** done: the doro finished and waits to be logged or discarded. */
+  phase: "idle" | "focus" | "break" | "done";
   /** Epoch ms when the running session ends. */
   endTime?: number;
   /** Ms left while paused. */

@@ -90,6 +90,25 @@ describe("DesktopTimerSync", () => {
     expect(screen.getByText("Feed page")).toBeInTheDocument();
   });
 
+  it("tells the tray a finished doro is done until it's logged or discarded", () => {
+    localStorage.setItem("timerState", JSON.stringify({ endTime: NOW, task: "write chapter 3", isPaused: false }));
+    const { rerender } = renderOnFeed(makeContext({ inProgress: false, isActive: false, completed: true }));
+    expect(bridge.updateTimer).toHaveBeenLastCalledWith({ phase: "done", isPaused: false, task: "write chapter 3" });
+
+    act(() => sendCommand!("start"));
+    expect(screen.getByText("New doro form")).toBeInTheDocument();
+
+    localStorage.removeItem("timerState");
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <DoroContext.Provider value={makeContext({ inProgress: false, isActive: false, completed: false, task: "" })}>
+          <DesktopTimerSync />
+        </DoroContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(bridge.updateTimer).toHaveBeenLastCalledWith({ phase: "idle", isPaused: false, task: "" });
+  });
+
   it("start opens the new-doro form", () => {
     renderOnFeed(makeContext({ inProgress: false, isActive: false }));
     act(() => sendCommand!("start"));

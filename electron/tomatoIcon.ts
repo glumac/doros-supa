@@ -5,13 +5,15 @@
 // Not a template image: macOS template images are monochrome, and the tomato is red.
 import { Resvg } from "@resvg/resvg-js";
 
-export type TomatoVariant = "focus" | "paused" | "idle";
+export type TomatoVariant = "focus" | "paused" | "idle" | "done";
 
 export const TOMATO_COLORS = {
   body: "#E53935",
   leaf: "#43A047",
   text: "#FFFFFF",
   textStroke: "#7A1512",
+  /** The "done" check badge. */
+  badge: "#2E9D4A",
 } as const;
 
 // Loading every system font takes ~2 s per render, far too slow for a 1 s tick, so
@@ -41,18 +43,32 @@ const IDLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
   <ellipse cx="6" cy="8.6" rx="1.6" ry="1" fill="#FFFFFF" opacity="0.35"/>
 </svg>`;
 
-/** SVG for the menu bar: a round 22×22 pt tomato with `text` inside, or the plain 18×18 pt tomato when idle. */
+/** SVG for the menu bar: a round 22×22 pt tomato with `text` inside, the same tomato with a
+ *  check badge when done, or the plain 18×18 pt tomato when idle. */
+// The round tomato's art, shared by the countdown and the done badge.
+const ROUND_TOMATO = [
+  `<ellipse cx="11" cy="12.4" rx="10.4" ry="9.3" fill="${TOMATO_COLORS.body}"/>`,
+  `<path d="M11 4.3 L8.3 2.2 L9.2 4 L6.2 3.8 L8.7 5.2 L11 4.8 L13.3 5.2 L15.8 3.8 L12.8 4 L13.7 2.2 Z" fill="${TOMATO_COLORS.leaf}"/>`,
+  `<rect x="10.4" y="0.3" width="1.2" height="3.2" rx="0.6" fill="${TOMATO_COLORS.leaf}"/>`,
+];
+
+/** Finished, waiting to be logged: the round tomato with a green check badge, bottom right. */
+const DONE_SVG = [
+  `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">`,
+  ...ROUND_TOMATO.map((l) => `  ${l}`),
+  `  <circle cx="16.6" cy="16.6" r="5.2" fill="${TOMATO_COLORS.badge}" stroke="#FFFFFF" stroke-width="1"/>`,
+  `  <path d="M14.2 16.7 L15.9 18.3 L19 15" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  `</svg>`,
+].join("\n");
+
 export function buildSvg(text: string, variant: TomatoVariant): string {
   if (variant === "idle") return IDLE_SVG;
+  if (variant === "done") return DONE_SVG;
 
   const fontSize =
     text.length <= FIT_CHARS ? FONT_SIZE : Math.round(((FONT_SIZE * (FIT_CHARS + 0.4)) / text.length) * 10) / 10;
 
-  const tomato = [
-    `<ellipse cx="11" cy="12.4" rx="10.4" ry="9.3" fill="${TOMATO_COLORS.body}"/>`,
-    `<path d="M11 4.3 L8.3 2.2 L9.2 4 L6.2 3.8 L8.7 5.2 L11 4.8 L13.3 5.2 L15.8 3.8 L12.8 4 L13.7 2.2 Z" fill="${TOMATO_COLORS.leaf}"/>`,
-    `<rect x="10.4" y="0.3" width="1.2" height="3.2" rx="0.6" fill="${TOMATO_COLORS.leaf}"/>`,
-  ];
+  const tomato = ROUND_TOMATO;
   const label =
     `<text x="11" y="16.7" text-anchor="middle" font-family="${FONT_FAMILY}" font-weight="700" ` +
     `font-size="${fontSize}" fill="${TOMATO_COLORS.text}" stroke="${TOMATO_COLORS.textStroke}" ` +

@@ -86,6 +86,19 @@ describe("useDesktopTimerSync", () => {
     expect(controls.start).toHaveBeenCalledTimes(1);
   });
 
+  it("done: start opens the form (to log the doro); pause, resume and stop are ignored", () => {
+    const done: DesktopTimerState = { phase: "done", isPaused: false, task: "write" };
+    renderHook(() => useDesktopTimerSync(done, controls));
+    sendCommand!("pause");
+    sendCommand!("resume");
+    sendCommand!("stop");
+    sendCommand!("start");
+    expect(controls.pause).not.toHaveBeenCalled();
+    expect(controls.resume).not.toHaveBeenCalled();
+    expect(controls.stop).not.toHaveBeenCalled();
+    expect(controls.start).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores commands that don't fit the current state", () => {
     const { rerender } = renderHook(({ s }) => useDesktopTimerSync(s, controls), {
       initialProps: { s: idle },

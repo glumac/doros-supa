@@ -39,6 +39,7 @@ describe("remainingMs", () => {
     expect(remainingMs({ phase: "idle", isPaused: false, task: "" }, NOW)).toBe(0);
     expect(remainingMs({ phase: "focus", isPaused: false, task: "t" }, NOW)).toBe(0);
     expect(remainingMs({ phase: "focus", isPaused: true, task: "t" }, NOW)).toBe(0);
+    expect(remainingMs({ phase: "done", isPaused: false, task: "t", endTime: NOW + MIN }, NOW)).toBe(0);
   });
 });
 
@@ -47,6 +48,7 @@ describe("isRunning", () => {
     expect(isRunning(running(MIN))).toBe(true);
     expect(isRunning({ ...running(MIN), isPaused: true })).toBe(false);
     expect(isRunning({ phase: "idle", isPaused: false, task: "" })).toBe(false);
+    expect(isRunning({ phase: "done", isPaused: false, task: "t" })).toBe(false);
   });
 });
 
@@ -91,6 +93,14 @@ describe("parseTimerState (untrusted IPC payload)", () => {
       phase: "idle",
       isPaused: false,
       task: "",
+    });
+  });
+
+  it("accepts a done doro (finished, waiting to be logged)", () => {
+    expect(parseTimerState({ phase: "done", isPaused: false, task: "write" })).toEqual({
+      phase: "done",
+      isPaused: false,
+      task: "write",
     });
   });
 

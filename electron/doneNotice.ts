@@ -65,8 +65,8 @@ export function createDoneWatcher(onDone: (task: string) => void): DoneWatcher {
         check();
         return;
       }
-      // Idle after the end means the doro finished; before it, it was cancelled or paused.
-      if (state.phase === "idle") check();
+      // Idle or done after the end means the doro finished; idle before it, it was cancelled or paused.
+      if (state.phase === "idle" || state.phase === "done") check();
       running = null;
       clear();
     },

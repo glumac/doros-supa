@@ -18,8 +18,10 @@ export interface TrayMenuActions {
   setCountdownInTomato?: (on: boolean) => void;
   /** Packaged app only: adds or removes Doros from the macOS login items. */
   setLaunchAtLogin?: (on: boolean) => void;
-  /** "Block Sites Now": blocks the sites even without a focus session. */
-  setBlockManual?: (on: boolean) => void;
+  /** "Block Sites Now" / "Unblock Sites Now": blocks or unblocks right away, doro or not. */
+  setBlockedNow?: (on: boolean) => void;
+  /** "Block Sites During Focus": whether focus sessions block the sites (saved setting). */
+  setBlockDuringFocus?: (on: boolean) => void;
   /** Explains how to install (or update) the root helper. */
   setUpBlocking?: () => void;
 }
@@ -30,6 +32,8 @@ export interface TrayMenuOptions {
   launchAtLogin?: boolean;
   /** The global Show Doros shortcut, if it registered; shown next to the item as a hint. */
   showShortcut?: string;
+  /** Whether focus sessions block the sites. Default true. */
+  blockDuringFocus?: boolean;
   /** Website blocking state; the section is left out without it. */
   blocking?: BlockerStatus;
 }
@@ -77,12 +81,18 @@ export function buildTrayMenu(
     showItem.registerAccelerator = false;
   }
 
-  const blockingItems = buildBlockingItems(actions, options.blocking);
+  const blockingItems = buildBlockingItems(actions, options.blocking, options.blockDuringFocus ?? true);
 
-  const active = state.phase !== "idle";
+  const active = state.phase === "focus" || state.phase === "break";
   const task = truncate(state.task.trim() || "Doro", MAX_TASK_LABEL);
 
-  const timerItems: MenuItemConstructorOptions[] = active
+  const timerItems: MenuItemConstructorOptions[] = state.phase === "done"
+    ? [
+        { label: `✓ Done: ${task}`, enabled: false },
+        // The new-doro page shows the finished doro's log form.
+        { label: "Log Doro…", click: () => actions.command("start") },
+      ]
+    : active
     ? [
         { label: state.isPaused ? `⏸ Paused: ${task}` : `🍅 Focus: ${task}`, enabled: false },
         state.isPaused
@@ -109,18 +119,27 @@ export function buildTrayMenu(
 function buildBlockingItems(
   actions: TrayMenuActions,
   blocking: BlockerStatus | undefined,
+  blockDuringFocus: boolean,
 ): MenuItemConstructorOptions[] {
-  const { setBlockManual, setUpBlocking } = actions;
-  if (!blocking || !setBlockManual) return [];
+  const { setBlockedNow, setBlockDuringFocus, setUpBlocking } = actions;
+  if (!blocking || !setBlockedNow) return [];
   const usable = blocking.setup === "ready";
   const items: MenuItemConstructorOptions[] = [
-    {
-      label: "Block Sites Now",
-      type: "checkbox",
-      checked: usable && blocking.manual,
-      enabled: usable,
-      click: () => setBlockManual(!blocking.manual),
-    },
+    ...(setBlockDuringFocus
+      ? [
+          {
+            label: "Block Sites During Focus",
+            type: "checkbox" as const,
+            checked: blockDuringFocus,
+            enabled: usable,
+            click: () => setBlockDuringFocus(!blockDuringFocus),
+          },
+        ]
+      : []),
+    // An action that follows the real state, so a doro's block can be lifted from here too.
+    usable && blocking.blocked
+      ? { label: "Unblock Sites Now", click: () => setBlockedNow(false) }
+      : { label: "Block Sites Now", enabled: usable, click: () => setBlockedNow(true) },
   ];
   if (blocking.setup === "checking") {
     items.push({ label: "Sites Blocked: Checking…", enabled: false });
