@@ -60,8 +60,11 @@ def run(app, signed, index, photo):
             collect("focus", 300, "Hidden focus")
             collect("focus", 330, "Last minute")
     finally:
-        if pid and wait_for_exit(pid):
-            shutil.rmtree(folder)
+        if pid:
+            if not wait_for_exit(pid):
+                raise RuntimeError(f"Native probe {pid} did not quit after sampling")
+            if folder.exists():
+                shutil.rmtree(folder)
     return results
 
 

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var owner: UUID?
     private var busy = false
     private var quitting = false
+    private var readyToQuit = false
     private var routeAfterLogin: UUID?
     private let controls: SystemControls
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -90,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window?.close()
         Task {
             await operation()
+            guard !quitting else { return }
             busy = false
             let id = session.account?.id
             owner = nil
@@ -174,7 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !quitting else { return .terminateLater }
+        // Calling terminate from a main-actor task with .terminateLater spins
+        // AppKit's modal loop inside that task, starving its async reply.
+        if readyToQuit { return .terminateNow }
+        guard !quitting else { return .terminateCancel }
         quitting = true
         ticker?.invalidate()
         item.isVisible = false
@@ -185,9 +190,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             for _ in 0..<80 where editor?.busy == true {
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            sender.reply(toApplicationShouldTerminate: true)
+            readyToQuit = true
+            sender.terminate(nil)
         }
-        return .terminateLater
+        return .terminateCancel
     }
 
     private func desktopChanged(wake: Bool = false) {
