@@ -7,8 +7,8 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Awaiting user | — | Codex · 13 Swift tests passed, handoff 2 pending |
-| 3. Photo submission | Pending | — | — |
+| 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
+| 3. Photo submission | Awaiting user | — | Codex · Swift and Vitest fixtures passed |
 | 4. Desktop features and memory decision | Pending | — | — |
 | 5. Verification and switch | Pending | — | — |
 
@@ -143,7 +143,7 @@ Relaunch during focus, while paused or after completion restores the correct tas
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex verified the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
+**Awaiting user at handoff 2.** Codex verified `dc7e1ef` with the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
 - `npm run desktop:native:test` passed 13 of 13 tests including simulated sign-in cancellation, invalid callbacks, offline and expired sessions, renewal, deleted profile, sign-out, account isolation, atomic recovery after edits, pause, expiry and explicit discard.
 - `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
 - Release compilation with the wrapper flags passed. Real Google sign-in, Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
@@ -154,17 +154,17 @@ Use [CreateDoro.tsx](../src/components/CreateDoro.tsx), [imageValidation.ts](../
 
 ### Photo input and memory
 
-- [ ] Accept one image from a file picker, Finder drag and drop, or ⌘V for a copied image or screenshot. Preserve ordinary text paste in the task and notes fields. Show a thumbnail with Replace and Remove actions. Keep sharing without a photo available.
-- [ ] Validate the actual image format. Support PNG, JPEG, GIF and WebP. Convert HEIC or HEIF to an orientation-correct JPEG and pasted bitmap data to PNG or JPEG. Match the type, extension and encoded bytes. Keep valid images at or below **5,242,880 bytes**, including animated GIFs.
-- [ ] For larger files, downsample proportionally to a long edge of at most 2400 px, then try JPEG quality 0.90, 0.80, 0.70 and 0.60. If necessary repeat at 1800 and 1200 px without upscaling. Check the bytes after every encode and keep the first result that fits. Preview the actual output and flag conversion to a still image for oversized animations. The feed and detail views request 630 and 1200 px heights. Give an actionable size error only after conversion fails. Report corrupt or unsupported input separately.
-- [ ] Copy the prepared attachment into the draft directory so it survives relaunch. Use [Image I/O thumbnails](https://developer.apple.com/documentation/imageio/cgimagesourcecreatethumbnailatindex(_:_:_:)) for previews. Process images off the main thread, limit decoded dimensions, and release full-size buffers after conversion. Delete unneeded local copies on replacement, removal, confirmed share or discard.
-- [ ] Test all input methods, a rotated phone photo, animated GIF, a large Retina screenshot that shrinks successfully, exactly 5 MiB unchanged, one byte over triggering conversion, exhausted conversion attempts, bad data, repeated replacement and reopening a draft after the source file moves.
+- [x] Accept one image from a file picker, Finder drag and drop, or ⌘V for a copied image or screenshot. Preserve ordinary text paste in the task and notes fields. Show a thumbnail with Replace and Remove actions. Keep sharing without a photo available.
+- [x] Validate the actual image format. Support PNG, JPEG, GIF and WebP. Convert HEIC or HEIF to an orientation-correct JPEG and pasted bitmap data to PNG or JPEG. Match the type, extension and encoded bytes. Keep valid images at or below **5,242,880 bytes**, including animated GIFs.
+- [x] For larger files, downsample proportionally to a long edge of at most 2400 px, then try JPEG quality 0.90, 0.80, 0.70 and 0.60. If necessary repeat at 1800 and 1200 px without upscaling. Check the bytes after every encode and keep the first result that fits. Preview the actual output and flag conversion to a still image for oversized animations. The feed and detail views request 630 and 1200 px heights. Give an actionable size error only after conversion fails. Report corrupt or unsupported input separately.
+- [x] Copy the prepared attachment into the draft directory so it survives relaunch. Use [Image I/O thumbnails](https://developer.apple.com/documentation/imageio/cgimagesourcecreatethumbnailatindex(_:_:_:)) for previews. Process images off the main thread, limit decoded dimensions, and release full-size buffers after conversion. Delete unneeded local copies on replacement, removal, confirmed share or discard.
+- [x] Test all input methods, a rotated phone photo, animated GIF, a large Retina screenshot that shrinks successfully, exactly 5 MiB unchanged, one byte over triggering conversion, exhausted conversion attempts, bad data, repeated replacement and reopening a draft after the source file moves.
 
 ### Supabase contract and retry behavior
 
 Match [the web mutation](../src/hooks/useMutations.ts) and [generated database types](../src/types/supabase.ts). Use the draft UUID as the row ID. The user verifies the live contract in handoff 2.
 
-- [ ] Add one shared `desktop/macos/Tests/Fixtures/pomodoro.json` with synthetic inputs, expected insert payloads with and without a photo, and the relative storage path format. Load that same file from Vitest and Swift tests. Assert common values, nulls, UTC and `<user-id>/<filename>.<ext>`. Cover the web timestamp filename and omitted ID alongside the native stable attachment name and explicit UUID. Keep the web behavior unchanged.
+- [x] Add one shared `desktop/macos/Tests/Fixtures/pomodoro.json` with synthetic inputs, expected insert payloads with and without a photo, and the relative storage path format. Load that same file from Vitest and Swift tests. Assert common values, nulls, UTC and `<user-id>/<filename>.<ext>`. Cover the web timestamp filename and omitted ID alongside the native stable attachment name and explicit UUID. Keep the web behavior unchanged.
 
 | `pomodoros` column | Value |
 | --- | --- |
@@ -188,7 +188,9 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 
 ### Status
 
-Pending. Record commit, Vitest and Swift commands, image sizes before and after conversion, retry results and user verification from handoff 2 here.
+**Awaiting user at handoff 2.** Codex ran `npm run desktop:native:test` (23 passed) and `npm test -- --run src/hooks/__tests__/nativeContract.test.tsx` (1 passed). Both read the same fixture. The fixture caught a missing UTC suffix during development. `npx tsc --noEmit` reports 175 errors identical to the output of an isolated archive of `28dad1f`.
+- Synthetic 4032 × 3024 HEIC went from 17,523,987 to 2,811,879 bytes, PNG from 33,972,686 to 3,915,956. A padded 5,242,880-byte PNG stayed unchanged. One byte over became 52,445 bytes. Image I/O tests also covered orientation, animation, failed encodes, corruption, dropped or picked files, bitmap conversions, paste routing, replacement, removal and reopening after source deletion. Finder and keyboard interaction need manual confirmation.
+- Fakes covered missing or mismatched sessions, double submission, interrupted upload, same-path 409, lost insert response, 23505 owner checks and lookup before server-generated ID retries. No live posts, uploads or cleanup attempted. Live submission and display remain unverified.
 
 ## Phase 4 · Restore the desktop conveniences
 

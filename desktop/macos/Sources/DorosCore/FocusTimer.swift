@@ -13,6 +13,16 @@ package struct Draft: Codable, Equatable, Sendable {
     package var task: String
     package var notes = ""
     package var phase: Phase
+    package var attachment: Attachment?
+    package var progress: Progress?
+
+    package init(id: UUID, owner: UUID, started: Date, task: String, phase: Phase) {
+        self.id = id
+        self.owner = owner
+        self.started = started
+        self.task = task
+        self.phase = phase
+    }
 }
 
 package struct FocusTimer {

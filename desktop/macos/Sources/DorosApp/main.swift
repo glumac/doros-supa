@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var busy = false
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var window: NSWindow?
+    private var editor: DraftEditor?
     private var timer = FocusTimer()
     private var ticker: Timer?
     private var lastDisplay: TrayDisplay?
@@ -70,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func restore() { NSWorkspace.shared.open(URL(string: "https://crush.quest/restore-account")!) }
 
     private func updateAccount(_ operation: @escaping @MainActor () async -> Void) {
-        guard !busy else { return }
+        guard !busy, editor?.busy != true else { return }
         busy = true
         window?.close()
         Task {
@@ -99,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             row.target = self
             return row
         }
-        if busy {
+        if busy || editor?.busy == true {
             menu.addItem(withTitle: "Working…", action: nil, keyEquivalent: "")
         } else {
             if let account = session.account {
@@ -191,11 +192,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func presentForm(activate: Bool) {
         if window == nil {
-            let view = FocusForm(draft: timer.draft, account: session.account?.email ?? "",
-                edit: { [weak self] in self?.apply(.edit($0, $1)) },
-                start: { [weak self] in self?.apply(.start($0)) },
-                discard: { [weak self] in self?.apply(.discard) })
-            let panel = NSWindow(contentViewController: NSHostingController(rootView: view))
+            let panel: NSWindow
+            let account = session.account?.email ?? ""
+            if let draft = timer.draft, draft.phase == .finished {
+                let posts = Posts(session: session, storage: storage, native: native)
+                let model = DraftEditor(draft: draft, account: account, storage: storage, posts: posts,
+                    active: { [weak self] in self?.editor?.draft.id == draft.id && self?.owner == draft.owner },
+                    changed: { [weak self] saved in
+                        guard let self, self.timer.draft?.id == draft.id else { return }
+                        self.timer = FocusTimer(draft: saved)
+                        if saved == nil { self.window?.close() }
+                        self.render(Date())
+                    })
+                editor = model
+                let form = DraftWindow(contentViewController: NSHostingController(rootView: LogForm(editor: model)))
+                form.editor = model
+                panel = form
+            } else {
+                guard timer.draft == nil else { return }
+                let view = FocusForm(account: account, start: { [weak self] in self?.apply(.start($0)) })
+                panel = NSWindow(contentViewController: NSHostingController(rootView: view))
+            }
             panel.title = "Doros Native"
             panel.styleMask = [.titled, .closable, .miniaturizable]
             panel.isReleasedWhenClosed = false
@@ -211,7 +228,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    func windowWillClose(_ notification: Notification) { window = nil }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { editor?.busy != true }
+
+    func windowWillClose(_ notification: Notification) {
+        editor = nil
+        window = nil
+    }
 
     private func failure(_ message: String) {
         let alert = NSAlert()
