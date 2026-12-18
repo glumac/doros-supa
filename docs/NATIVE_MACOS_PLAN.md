@@ -7,7 +7,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Pending | — | — |
+| 2. Sign-in and drafts | Awaiting user | — | Codex · 13 Swift tests passed, handoff 2 pending |
 | 3. Photo submission | Pending | — | — |
 | 4. Desktop features and memory decision | Pending | — | — |
 | 5. Verification and switch | Pending | — | — |
@@ -131,11 +131,11 @@ The larger background median was 19.4 MiB, 10.6 MiB below target. After all samp
 
 ## Phase 2 · Sign in and recover drafts
 
-- [ ] Add the pinned [Supabase Swift client](https://supabase.com/docs/reference/swift/auth-signinwithoauth) and lockfile. Supply the same project URL and public client key used by [the web client](../src/lib/supabaseClient.ts) through local build configuration. Never bundle a privileged key. Keep existing access policies in effect.
-- [ ] Use Google via [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow). Reuse `doros://auth-callback`, already allowed in Supabase Redirect URLs per [the desktop plan](DESKTOP_APP_PLAN.md). The authentication session intercepts the `doros` callback itself. Validate the callback host. No Launch Services registration, Electron shutdown, web OAuth edit or dashboard change is needed. Simulate callbacks in tests.
-- [ ] Use the session store selected in Phase 1. Test cancellation, renewal, offline launch, expired login and sign-out with fakes. Keep callback URLs and credentials out of logs. Follow [the account restore flow](../src/App.tsx) for a deleted profile and prevent submission while account status is unresolved.
-- [ ] Store one atomic, account-scoped draft in Application Support. Include a stable UUID, owner, task, notes, start time, timer state, attachment reference and submission progress. Keep credentials separate. Restore after a crash, including when the timer expired while the app was closed.
-- [ ] Preserve unfinished work through connection loss and reauthentication. Never show or submit one account's draft under another account. Resolve a finished draft before starting the next doro. Test that closing the form, quitting and explicitly discarding have distinct results.
+- [x] Add the pinned [Supabase Swift client](https://supabase.com/docs/reference/swift/auth-signinwithoauth) and lockfile. Supply the same project URL and public client key used by [the web client](../src/lib/supabaseClient.ts) through local build configuration. Never bundle a privileged key. Keep existing access policies in effect.
+- [x] Use Google via [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow). Reuse `doros://auth-callback`, already allowed in Supabase Redirect URLs per [the desktop plan](DESKTOP_APP_PLAN.md). The authentication session intercepts the `doros` callback itself. Validate the callback host. No Launch Services registration, Electron shutdown, web OAuth edit or dashboard change is needed. Simulate callbacks in tests.
+- [x] Use the session store selected in Phase 1. Test cancellation, renewal, offline launch, expired login and sign-out with fakes. Keep callback URLs and credentials out of logs. Follow [the account restore flow](../src/App.tsx) for a deleted profile and prevent submission while account status is unresolved.
+- [x] Store one atomic, account-scoped draft in Application Support. Include a stable UUID, owner, task, notes, start time, timer state, attachment reference and submission progress. Keep credentials separate. Restore after a crash, including when the timer expired while the app was closed.
+- [x] Preserve unfinished work through connection loss and reauthentication. Never show or submit one account's draft under another account. Resolve a finished draft before starting the next doro. Test that closing the form, quitting and explicitly discarding have distinct results.
 
 ### Done when
 
@@ -143,7 +143,10 @@ Relaunch during focus, while paused or after completion restores the correct tas
 
 ### Status
 
-Pending. Record commit, commands, recovery test results, SDK pin and handoff 2 session-store result here.
+**Awaiting user at handoff 2.** Codex verified the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
+- `npm run desktop:native:test` passed 13 of 13 tests including simulated sign-in cancellation, invalid callbacks, offline and expired sessions, renewal, deleted profile, sign-out, account isolation, atomic recovery after edits, pause, expiry and explicit discard.
+- `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
+- Release compilation with the wrapper flags passed. Real Google sign-in, Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
 
 ## Phase 3 · Share a doro with an optional photo
 

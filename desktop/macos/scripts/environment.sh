@@ -40,7 +40,8 @@ swift_package() {
 {"type":"file","name":"$includes/module.modulemap","external-contents":"$build/empty.modulemap"}
 ]}
 JSON
-        swift "$@" -Xswiftc -vfsoverlay -Xswiftc "$build/overlay.json"
+        swift "$@" -Xswiftc -vfsoverlay -Xswiftc "$build/overlay.json" \
+            -Xbuild-tools-swiftc -vfsoverlay -Xbuild-tools-swiftc "$build/overlay.json"
     else
         swift "$@"
     fi

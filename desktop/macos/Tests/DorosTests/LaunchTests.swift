@@ -39,3 +39,18 @@ import DorosServices
     #expect(isolated.baseline == id)
     #expect(try AppStorage(arguments: ["--isolated", "--baseline", "../data"]).baseline == nil)
 }
+
+@Test func authDependencyIsPinned() throws {
+    let package = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    struct Lock: Decodable {
+        struct Pin: Decodable {
+            struct State: Decodable { let version: String? }
+            let identity: String
+            let state: State
+        }
+        let pins: [Pin]
+    }
+    let pins = try JSONDecoder().decode(Lock.self, from: Data(contentsOf: package.appendingPathComponent("Package.resolved")))
+    #expect(pins.pins.first { $0.identity == "supabase-swift" }?.state.version == "2.41.0")
+}

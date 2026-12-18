@@ -6,7 +6,10 @@ import DorosServices
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     let storage: AppStorage
-    let owner = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+    private let session: AccountSession
+    private let native: NativeClient?
+    private var owner: UUID?
+    private var busy = false
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var window: NSWindow?
     private var timer = FocusTimer()
@@ -20,18 +23,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return 1500
     }
 
-    init(storage: AppStorage) {
+    init(storage: AppStorage) throws {
+        if storage.mode == .isolated {
+            native = nil
+            session = AccountSession(client: SimulatedClient())
+        } else {
+            let client = try NativeClient()
+            native = client
+            session = AccountSession(client: client)
+        }
         self.storage = storage
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        do {
-            timer = try storage.load(owner: owner, at: Date())
-        } catch {
-            failure("Could not read your saved doro. Your files have been preserved.")
-            NSApp.terminate(nil)
-            return
-        }
+        configureMenus()
         if storage.mode == .standard {
             inside = UserDefaults.standard.object(forKey: "countdownInTomato") as? Bool ?? true
         }
@@ -42,7 +47,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
             name: NSWorkspace.didWakeNotification, object: nil)
         render(Date())
-        if storage.baseline != nil { runBaseline() }
+        reconnect()
+    }
+
+    private func configureMenus() {
+        let bar = NSMenu()
+        let appMenu = NSMenu()
+        bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
+        appMenu.addItem(withTitle: "Quit Doros Native", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = NSMenu(title: "Edit")
+        bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
+        for (name, action, key) in [("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                                    ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+        }
+        NSApp.mainMenu = bar
+    }
+
+    @objc private func reconnect() { updateAccount { await self.session.refresh() } }
+    @objc private func login() { updateAccount { await self.session.signIn() } }
+    @objc private func logout() { updateAccount { await self.session.signOut() } }
+    @objc private func restore() { NSWorkspace.shared.open(URL(string: "https://crush.quest/restore-account")!) }
+
+    private func updateAccount(_ operation: @escaping @MainActor () async -> Void) {
+        guard !busy else { return }
+        busy = true
+        window?.close()
+        Task {
+            await operation()
+            busy = false
+            let id = session.account?.id
+            owner = nil
+            timer = FocusTimer()
+            if let id, session.state != .deleted {
+                do {
+                    timer = try storage.load(owner: id, at: Date())
+                    owner = id
+                } catch {
+                    failure("Could not read your saved doro. Your files have been preserved.")
+                }
+            }
+            render(Date())
+            if storage.baseline != nil { runBaseline() }
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -52,21 +99,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             row.target = self
             return row
         }
+        if busy {
+            menu.addItem(withTitle: "Working…", action: nil, keyEquivalent: "")
+        } else {
+            if let account = session.account {
+                menu.addItem(withTitle: account.email, action: nil, keyEquivalent: "")
+            }
+            switch session.state {
+            case .deleted:
+                _ = entry("Restore Account in Browser…", #selector(restore))
+                _ = entry("Check Again", #selector(reconnect))
+            case .expired, .signedOut:
+                _ = entry("Sign in with Google…", #selector(login))
+            case .offline, .failed:
+                _ = entry("Account unavailable — Retry", #selector(reconnect))
+                _ = entry("Sign in with Google…", #selector(login))
+            case .checking, .active: break
+            }
+            if owner != nil { addTimerItems(menu, entry) }
+            if session.account != nil && storage.mode == .standard {
+                _ = entry("Sign Out", #selector(logout))
+            }
+        }
+        menu.addItem(.separator())
+        entry("Countdown in Tomato", #selector(toggleStyle), "").state = inside ? .on : .off
+        menu.addItem(.separator())
+        _ = entry("Quit Doros Native", #selector(quit), "q")
+    }
+
+    private func addTimerItems(_ menu: NSMenu, _ entry: (String, Selector, String) -> NSMenuItem) {
         if let draft = timer.draft {
             menu.addItem(withTitle: String(draft.task.prefix(45)), action: nil, keyEquivalent: "")
             switch draft.phase {
-            case .finished: _ = entry("Log Doro…", #selector(showForm))
+            case .finished: _ = entry("Log Doro…", #selector(showForm), "")
             case .running, .paused:
-                _ = entry(timer.ticking ? "Pause" : "Resume", #selector(togglePause))
-                _ = entry("Cancel Doro", #selector(cancel))
+                _ = entry(timer.ticking ? "Pause" : "Resume", #selector(togglePause), "")
+                _ = entry("Cancel Doro", #selector(cancel), "")
             }
         } else {
-            _ = entry("Start a Doro…", #selector(showForm))
+            _ = entry("Start a Doro…", #selector(showForm), "")
         }
-        menu.addItem(.separator())
-        entry("Countdown in Tomato", #selector(toggleStyle)).state = inside ? .on : .off
-        menu.addItem(.separator())
-        _ = entry("Quit Doros Native", #selector(quit), "q")
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -80,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func apply(_ action: FocusTimer.Action) {
+        guard let owner else { return }
         let now = Date()
         var next = timer
         next.apply(action, at: now, owner: owner, duration: duration)
@@ -90,8 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 failure("Could not save this change. Check your available disk space and try again.")
                 return
             }
+            let changedPhase = timer.draft?.phase != next.draft?.phase
             timer = next
-            window?.close()
+            if changedPhase { window?.close() }
         }
         render(now)
     }
@@ -117,7 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func presentForm(activate: Bool) {
         if window == nil {
-            let view = FocusForm(draft: timer.draft, account: "Local test account",
+            let view = FocusForm(draft: timer.draft, account: session.account?.email ?? "",
+                edit: { [weak self] in self?.apply(.edit($0, $1)) },
                 start: { [weak self] in self?.apply(.start($0)) },
                 discard: { [weak self] in self?.apply(.discard) })
             let panel = NSWindow(contentViewController: NSHostingController(rootView: view))
@@ -148,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 extension AppDelegate {
     // Only the isolated scorecard launcher supplies a temporary UUID directory.
     private func runBaseline() {
+        guard let owner else { return }
         func record(_ stage: String) throws {
             let marker = storage.directory.appendingPathComponent(stage)
             let line = "\(ProcessInfo.processInfo.processIdentifier) \(Date().timeIntervalSince1970)"

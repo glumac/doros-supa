@@ -25,29 +25,30 @@ cat > bin/codesign <<'SH'
 #!/bin/bash
 set -eu
 if [[ "$1" == --verify ]]; then
-    [[ "$2 $3" == '--strict --verbose=2' ]]
-    [[ -x "$4/Contents/MacOS/DorosNative" ]]
-    for icon in icon.icns trayTomato.png trayTomato@2x.png; do
-        [[ -s "$4/Contents/Resources/$icon" ]]
+    [[ "$2 $3" == '--strict --verbose=2' ]] || exit 1
+    [[ -x "$4/Contents/MacOS/DorosNative" ]] || exit 1
+    for icon in PublicConfig.plist icon.icns trayTomato.png trayTomato@2x.png; do
+        [[ -s "$4/Contents/Resources/$icon" ]] || exit 1
     done
     plutil -lint "$4/Contents/Info.plist"
     echo verified >> calls
 else
-    [[ "$1 $2" == '--force --sign' && "$3" == 'Doros Local Development' ]]
+    [[ "$1 $2" == '--force --sign' && "$3" == 'Doros Local Development' ]] || exit 1
     echo signing >> calls
-    [[ -z "${FAIL_SIGNING:-}" ]]
+    [[ -z "${FAIL_SIGNING:-}" ]] || exit 1
 fi
 SH
 cat > bin/open <<'SH'
 #!/bin/bash
 set -eu
-[[ "$1" == -n && -d "$2" && "$3 $4" == '--args --isolated' ]]
+[[ "$1" == -n && -d "$2" && "$3 $4" == '--args --isolated' ]] || exit 1
 echo opened >> calls
 SH
 chmod +x bin/*
 unset DOROS_SIGN_IDENTITY
+export VITE_SUPABASE_URL=https://test.supabase.co VITE_SUPABASE_ANON_KEY=sb_publishable_test
 desktop/macos/scripts/build.sh
-[[ -d "release/native/Doros Native.app" ]]
+[[ -d "release/native/Doros Native.app" ]] || exit 1
 desktop/macos/scripts/dev.sh
 if FAIL_SIGNING=1 desktop/macos/scripts/dev.sh; then
     echo 'Expected missing signing identity to stop development launch' >&2

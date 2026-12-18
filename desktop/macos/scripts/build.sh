@@ -22,6 +22,7 @@ mkdir -p "$contents"/{MacOS,Resources}
 cp "$native/.build/$configuration/DorosNative" "$contents/MacOS/"
 cp "$native/Resources/Info.plist" "$contents/"
 cp electron/assets/{icon.icns,trayTomato.png,trayTomato@2x.png} "$contents/Resources/"
+python3 "$native/scripts/config.py" "$contents/Resources/PublicConfig.plist"
 plutil -lint "$contents/Info.plist"
 
 identity="${DOROS_SIGN_IDENTITY:-Doros Local Development}"

@@ -17,7 +17,7 @@ package struct Draft: Codable, Equatable, Sendable {
 
 package struct FocusTimer {
     package enum Action {
-        case start(String), pause, resume, cancel, tick, discard
+        case start(String), pause, resume, cancel, tick, discard, edit(String, String)
     }
 
     package private(set) var draft: Draft?
@@ -60,6 +60,9 @@ package struct FocusTimer {
             draft?.phase = .paused(remaining: left)
         case (.paused(let left), .resume):
             draft?.phase = .running(deadline: now + left)
+        case (.finished, .edit(let task, let notes)):
+            draft?.task = task
+            draft?.notes = notes
         case (.running, .cancel), (.paused, .cancel), (.finished, .discard):
             draft = nil
         default: break
