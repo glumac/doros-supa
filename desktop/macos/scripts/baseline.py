@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Launch three independent, staggered signed prototypes. Only sample their PIDs."""
 import concurrent.futures
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,13 +24,25 @@ def wait_for(directory, stage, timeout):
     return int(pid), float(stamp)
 
 
+def wait_for_exit(pid):
+    # Signal zero checks existence only. App Nap can delay the scheduled quit.
+    for _ in range(120):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(1)
+    return False
+
+
 def run(app, index):
     time.sleep(index * 3)
     token = str(uuid.uuid4()).upper()
     folder = Path(tempfile.gettempdir()) / ("com.doros.native-" + token)
     folder.mkdir(mode=0o700)
-    process = subprocess.Popen(["open", "-g", "-n", "-W", str(app), "--args",
-                                "--isolated", "--baseline", token])
+    subprocess.run(["open", "-g", "-n", str(app), "--args", "--isolated",
+                    "--baseline", token], check=True)
+    pid = None
     results = {}
     try:
         for stage, label, seconds in [("idle", "Idle", 60), ("closed", "After five forms", 60),
@@ -40,10 +53,11 @@ def run(app, index):
                 raise RuntimeError(f"Missed {label} sampling time. Repeat without sleeping.")
             results[label] = measure(pid)
             print(index + 1, label, results[label], flush=True)
-        process.wait(timeout=30)
     finally:
-        if process.poll() is not None:
+        if pid and wait_for_exit(pid):
             shutil.rmtree(folder)
+        else:
+            print("Probe cleanup pending", file=sys.stderr)
     return results
 
 

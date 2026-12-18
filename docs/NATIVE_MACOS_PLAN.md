@@ -6,7 +6,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
-| 1. Timer and memory baseline | Awaiting Keychain authorization | — | Codex · 9 Swift tests, 2 sampler tests, packaging smoke test and release compilation |
+| 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Pending | — | — |
 | 3. Photo submission | Pending | — | — |
 | 4. Desktop features and memory decision | Pending | — | — |
@@ -67,15 +67,15 @@ If SwiftPM cannot infer this layout, specify explicit target paths and copy bund
 
 ### 🧑 Handoff 1 of 3 · Signing
 
-- [ ] 🧑 In Keychain Access, use [Certificate Assistant](https://support.apple.com/guide/keychain-access/create-self-signed-certificates-kyca8916/mac) to create a stable self-signed **Code Signing** identity named `Doros Local Development` once. Confirm it is available for signing. Supply only the identity name to the build script. Keep the private key in Keychain.
-- [ ] Use that identity for every rebuild with the same bundle ID. Ad-hoc signatures can change between builds, disrupting Keychain access, notifications and login items. Fail visibly if the chosen identity disappears. **If the user declines** the certificate, use ad-hoc signing and store the session in an owner-only `0600` file in a `0700` native Application Support directory. Apply the permissions on every atomic replacement and delete the file on sign-out. Explain that the file lacks Keychain protection and record the selected mode.
+- [x] 🧑 In Keychain Access, use [Certificate Assistant](https://support.apple.com/guide/keychain-access/create-self-signed-certificates-kyca8916/mac) to create a stable self-signed **Code Signing** identity named `Doros Local Development` once. Confirm it is available for signing. Supply only the identity name to the build script. Keep the private key in Keychain.
+- [x] Use that identity for every rebuild with the same bundle ID. Ad-hoc signatures can change between builds, disrupting Keychain access, notifications and login items. Fail visibly if the chosen identity disappears. **If the user declines** the certificate, use ad-hoc signing and store the session in an owner-only `0600` file in a `0700` native Application Support directory. Apply the permissions on every atomic replacement and delete the file on sign-out. Explain that the file lacks Keychain protection and record the selected mode.
 
 ### Timer and baseline
 
 - [x] Start with a local task field and a fake signed-in account. Use a 25-minute production timer and a short debug-only duration. Keep the prototype away from the real helper, login items, global shortcut and production URL scheme.
 - [x] Model `idle → running → finished draft → idle` with a separate `running ⇄ paused` transition. Only running sessions finish at zero. Cancel returns to idle. Hold the original UTC start time across pauses. Persist the deadline when running and the remaining duration when paused. Recompute from the deadline after wake or relaunch.
 - [x] Match [countdown.ts](../electron/countdown.ts) and [tray.ts](../electron/tray.ts). Render a red, full-color tomato, dim it on pause, support the optional `MM:SS` title and display exact time on hover. Test 25:00, 1:00, 0:59, zero, cancel, sleep past zero and relaunch. Stop ticking while idle or paused. Cache only a bounded set of images.
-- [ ] Measure the release build with the start window closed. Repeat after opening and closing the form several times. Record a baseline before adding the Supabase SDK and photo pipeline.
+- [x] Measure the release build with the start window closed. Repeat after opening and closing the form several times. Record a baseline before adding the Supabase SDK and photo pipeline.
 
 ### Memory scorecard
 
@@ -87,9 +87,9 @@ Add a read-only sampler under `desktop/macos/scripts/` for the native process tr
 
 | Scenario | Electron | Native prototype | Native full build |
 | --- | ---: | ---: | ---: |
-| Idle, 60 seconds after launch | | | |
-| Focusing, windows closed for 5 minutes | | | |
-| Last minute of countdown | | | |
+| Idle, 60 seconds after launch | | 11.0 MiB | |
+| Focusing, windows closed for 5 minutes | | 19.4 MiB | |
+| Last minute of countdown | | 20.0 MiB | |
 | Peak while preparing the same large HEIC | | | |
 | 60 seconds after closing the photo form | | | |
 | After 10 simulated share or discard cycles | | | |
@@ -110,13 +110,24 @@ The signed packaged app launches, the listed timer cases pass in tests, and the 
 
 ### Status
 
-**Signing in progress.** Codex created `native-macos` from `desktop-app` at `28dad1f`. The user confirmed certificate creation. The identity lookup found `Doros Local Development` with `CSSMERR_TP_NOT_TRUSTED`. The first `npm run desktop:native:build` reached `codesign` and is waiting on macOS. The timer build needs signing and verification before launch. There is no memory result yet.
+**Passed.** Codex implemented the prototype in `8abbc03` on `native-macos` from `desktop-app` at `28dad1f`. The user created the stable self-signed identity. The initial identity lookup reported `CSSMERR_TP_NOT_TRUSTED`, but two successive `npm run desktop:native:build` runs signed successfully and passed `codesign --verify --strict --verbose=2`. Codex checked the second bundle with `codesign -dv --verbose=4` and confirmed `Doros Local Development` and `com.doros.native`. Keychain storage selected. Three signed instances launched via `open` on the 16 GiB Mac.
 
 - `swift --version` reported Apple Swift 6.1.2 on arm64. On this Mac, plain SwiftPM picked up a leftover Swift 5.10 manifest interface and duplicate `SwiftBridging` module maps. The wrappers detect these files and use the matching interface and a compiler overlay under `.build/`. System files are unchanged.
 - `npm run desktop:native:test` passed 9 of 9 tests for launch isolation, metadata, the countdown, pause, cancel, completion, wake and persisted timer recovery. `npm test -- --run electron/__tests__/countdown.test.ts electron/__tests__/tomatoIcon.test.ts` passed 37 of 37 comparison tests.
 - `swift build -c release --package-path desktop/macos` with the wrapper’s local toolchain flags passed. `lipo -archs` showed arm64 and `otool -l` showed a 13.0 deployment target. `plutil -lint desktop/macos/Resources/Info.plist` passed.
 - `desktop/macos/Tests/packaging.sh` passed with fake build, signing and launch commands. It checked both bundle layouts, strict verification, isolated launch and refusal to launch on signing failure. The signed release target is `release/native/Doros Native.app`.
-- `python3 -B desktop/macos/Tests/test_sampler.py` passed both footprint and process tree tests. `desktop/macos/scripts/baseline.py` starts three staggered isolated processes, measures idle, repeats 60 seconds after five form cycles, then restores a simulated 25-minute doro with six minutes left. It samples that session after five minutes hidden and at 30 seconds remaining. Photo and sharing rows are unavailable on the prototype.
+- `python3 -B desktop/macos/Tests/test_sampler.py` passed footprint, process tree and delayed exit tests. `desktop/macos/scripts/baseline.py` starts three staggered isolated processes, measures idle, repeats 60 seconds after five form cycles, then restores a simulated 25-minute doro with six minutes left. It samples that session after five minutes hidden and at 30 seconds remaining. Photo and sharing rows are unavailable on the prototype.
+
+Codex measured the signed release from `8abbc03` without a debugger. Each pair is MiB / % CPU from `vmmap --summary` and `ps`. No comparable Electron measurements supplied.
+
+| Scenario | Run 1 | Run 2 | Run 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 10.5 / 0.0 | 11.0 / 0.0 | 11.1 / 0.0 | 11.0 / 0.0 |
+| Five form cycles, closed for 60 s | 19.0 / 0.0 | 19.1 / 0.0 | 19.3 / 0.0 | 19.1 / 0.0 |
+| Hidden focus | 19.4 / 0.1 | 19.4 / 0.1 | 19.5 / 0.5 | 19.4 / 0.1 |
+| Last minute | 19.9 / 3.6 | 20.0 / 0.6 | 20.1 / 3.0 | 20.0 / 3.0 |
+
+The larger background median was 19.4 MiB, 10.6 MiB below target. After all samples printed, `open -W` timed out during cleanup. Codex verified that all probe processes exited and computed medians from the printed samples. The launcher now checks each probe PID directly and preserves results on delayed exit.
 
 ## Phase 2 · Sign in and recover drafts
 
