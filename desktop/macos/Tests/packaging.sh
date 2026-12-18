@@ -1,0 +1,57 @@
+#!/bin/bash
+# Exercise both wrappers in a disposable tree without signing or opening an app.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work"/{desktop/macos,electron,bin}
+cp -R desktop/macos/{.swift-version,scripts,Resources} "$work/desktop/macos/"
+cp -R electron/assets "$work/electron/"
+cd "$work"
+export PATH="$work/bin:$PATH"
+cat > bin/swift <<'SH'
+#!/bin/bash
+if [[ "$1" = --version ]]; then
+    echo "Apple Swift version 6.1.2 (test)"
+    echo "Target: arm64-apple-macosx15.0"
+else
+    [[ "$1 $2 $4 $5" = 'build -c --package-path desktop/macos' ]] || exit 1
+    echo "$3" >> builds
+    mkdir -p "desktop/macos/.build/$3"
+    cp /usr/bin/true "desktop/macos/.build/$3/DorosNative"
+fi
+SH
+cat > bin/codesign <<'SH'
+#!/bin/bash
+set -eu
+if [[ "$1" == --verify ]]; then
+    [[ "$2 $3" == '--strict --verbose=2' ]]
+    [[ -x "$4/Contents/MacOS/DorosNative" ]]
+    for icon in icon.icns trayTomato.png trayTomato@2x.png; do
+        [[ -s "$4/Contents/Resources/$icon" ]]
+    done
+    plutil -lint "$4/Contents/Info.plist"
+    echo verified >> calls
+else
+    [[ "$1 $2" == '--force --sign' && "$3" == 'Doros Local Development' ]]
+    echo signing >> calls
+    [[ -z "${FAIL_SIGNING:-}" ]]
+fi
+SH
+cat > bin/open <<'SH'
+#!/bin/bash
+set -eu
+[[ "$1" == -n && -d "$2" && "$3 $4" == '--args --isolated' ]]
+echo opened >> calls
+SH
+chmod +x bin/*
+unset DOROS_SIGN_IDENTITY
+desktop/macos/scripts/build.sh
+[[ -d "release/native/Doros Native.app" ]]
+desktop/macos/scripts/dev.sh
+if FAIL_SIGNING=1 desktop/macos/scripts/dev.sh; then
+    echo 'Expected missing signing identity to stop development launch' >&2
+    exit 1
+fi
+diff -u <(printf '%s\n' release debug debug) builds
+diff -u <(printf '%s\n' signing verified signing verified opened signing) calls

@@ -13,6 +13,9 @@
     "test:watch": "vitest --watch",
     "desktop:dev": "concurrently -k -n vite,tsc,electron \"vite\" \"tsc -p electron -w --preserveWatchOutput\" \"wait-on http://localhost:5173 electron-dist/main.js && DOROS_URL=http://localhost:5173 env -u ELECTRON_RUN_AS_NODE electron .\"",
     "desktop:build": "tsc -p electron && electron-builder --mac",
+    "desktop:native:test": "desktop/macos/scripts/test.sh",
+    "desktop:native:build": "desktop/macos/scripts/build.sh",
+    "desktop:native:dev": "desktop/macos/scripts/dev.sh",
     "helper:generate": "tsx electron/helper/generate.ts",
     "icon:generate": "tsx electron/icon/generate.ts"
   },

@@ -40,3 +40,7 @@ migration-data/
 electron-dist/*
 !electron-dist/package.json
 release/
+
+# Native SwiftPM build products
+desktop/macos/.build/
+desktop/macos/.swiftpm/

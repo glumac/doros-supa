@@ -6,7 +6,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
-| 1. Timer and memory baseline | Pending | — | — |
+| 1. Timer and memory baseline | Awaiting Keychain authorization | — | Codex · 9 Swift tests, 2 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Pending | — | — |
 | 3. Photo submission | Pending | — | — |
 | 4. Desktop features and memory decision | Pending | — | — |
@@ -59,8 +59,8 @@ If SwiftPM cannot infer this layout, specify explicit target paths and copy bund
 
 ## Phase 1 · Measure a working timer
 
-- [ ] Apply the **desktop/macos (Swift)** section in [repository instructions](../AGENTS.md) from the first change. Keep Core, App and Services separate. Mirror changes to `useCreatePomodoroMutation`, `src/lib/imageValidation.ts` and `src/lib/storage.ts` in `desktop/macos/Sources/DorosServices/`. Add the shared fixture in Phase 3.
-- [ ] Add `Package.swift`, an app entry point, tests and three root npm scripts. Keep existing Electron scripts intact. Implement each wrapper with a script under `desktop/macos/scripts/` so it can be run directly if npm fails.
+- [x] Apply the **desktop/macos (Swift)** section in [repository instructions](../AGENTS.md) from the first change. Keep Core, App and Services separate. Mirror changes to `useCreatePomodoroMutation`, `src/lib/imageValidation.ts` and `src/lib/storage.ts` in `desktop/macos/Sources/DorosServices/`. Add the shared fixture in Phase 3.
+- [x] Add `Package.swift`, an app entry point, tests and three root npm scripts. Keep existing Electron scripts intact. Implement each wrapper with a script under `desktop/macos/scripts/` so it can be run directly if npm fails.
   - `desktop:native:test` runs plain `swift test --package-path desktop/macos` with no network, Keychain or helper access.
   - `desktop:native:build` runs `swift build -c release --package-path desktop/macos`, assembles `release/native/Doros Native.app` with its resources and Info.plist, signs it and runs `codesign --verify --strict --verbose=2` on the bundle.
   - `desktop:native:dev` builds and signs the development **.app**, then launches it with `open` in isolated mode. Never launch the executable with `swift run`. UserNotifications needs a bundle. Use the same bundle-only launch path for release measurements.
@@ -72,9 +72,9 @@ If SwiftPM cannot infer this layout, specify explicit target paths and copy bund
 
 ### Timer and baseline
 
-- [ ] Start with a local task field and a fake signed-in account. Use a 25-minute production timer and a short debug-only duration. Keep the prototype away from the real helper, login items, global shortcut and production URL scheme.
-- [ ] Model `idle → running → finished draft → idle` with a separate `running ⇄ paused` transition. Only running sessions finish at zero. Cancel returns to idle. Hold the original UTC start time across pauses. Persist the deadline when running and the remaining duration when paused. Recompute from the deadline after wake or relaunch.
-- [ ] Match [countdown.ts](../electron/countdown.ts) and [tray.ts](../electron/tray.ts). Render a red, full-color tomato, dim it on pause, support the optional `MM:SS` title and display exact time on hover. Test 25:00, 1:00, 0:59, zero, cancel, sleep past zero and relaunch. Stop ticking while idle or paused. Cache only a bounded set of images.
+- [x] Start with a local task field and a fake signed-in account. Use a 25-minute production timer and a short debug-only duration. Keep the prototype away from the real helper, login items, global shortcut and production URL scheme.
+- [x] Model `idle → running → finished draft → idle` with a separate `running ⇄ paused` transition. Only running sessions finish at zero. Cancel returns to idle. Hold the original UTC start time across pauses. Persist the deadline when running and the remaining duration when paused. Recompute from the deadline after wake or relaunch.
+- [x] Match [countdown.ts](../electron/countdown.ts) and [tray.ts](../electron/tray.ts). Render a red, full-color tomato, dim it on pause, support the optional `MM:SS` title and display exact time on hover. Test 25:00, 1:00, 0:59, zero, cancel, sleep past zero and relaunch. Stop ticking while idle or paused. Cache only a bounded set of images.
 - [ ] Measure the release build with the start window closed. Repeat after opening and closing the form several times. Record a baseline before adding the Supabase SDK and photo pipeline.
 
 ### Memory scorecard
@@ -110,7 +110,13 @@ The signed packaged app launches, the listed timer cases pass in tests, and the 
 
 ### Status
 
-Pending. Record commit, commands and results, signing mode, three readings per scenario, medians and verifier here.
+**Signing in progress.** Codex created `native-macos` from `desktop-app` at `28dad1f`. The user confirmed certificate creation. The identity lookup found `Doros Local Development` with `CSSMERR_TP_NOT_TRUSTED`. The first `npm run desktop:native:build` reached `codesign` and is waiting on macOS. The timer build needs signing and verification before launch. There is no memory result yet.
+
+- `swift --version` reported Apple Swift 6.1.2 on arm64. On this Mac, plain SwiftPM picked up a leftover Swift 5.10 manifest interface and duplicate `SwiftBridging` module maps. The wrappers detect these files and use the matching interface and a compiler overlay under `.build/`. System files are unchanged.
+- `npm run desktop:native:test` passed 9 of 9 tests for launch isolation, metadata, the countdown, pause, cancel, completion, wake and persisted timer recovery. `npm test -- --run electron/__tests__/countdown.test.ts electron/__tests__/tomatoIcon.test.ts` passed 37 of 37 comparison tests.
+- `swift build -c release --package-path desktop/macos` with the wrapper’s local toolchain flags passed. `lipo -archs` showed arm64 and `otool -l` showed a 13.0 deployment target. `plutil -lint desktop/macos/Resources/Info.plist` passed.
+- `desktop/macos/Tests/packaging.sh` passed with fake build, signing and launch commands. It checked both bundle layouts, strict verification, isolated launch and refusal to launch on signing failure. The signed release target is `release/native/Doros Native.app`.
+- `python3 -B desktop/macos/Tests/test_sampler.py` passed both footprint and process tree tests. `desktop/macos/scripts/baseline.py` starts three staggered isolated processes, measures idle, repeats 60 seconds after five form cycles, then restores a simulated 25-minute doro with six minutes left. It samples that session after five minutes hidden and at 30 seconds remaining. Photo and sharing rows are unavailable on the prototype.
 
 ## Phase 2 · Sign in and recover drafts
 
