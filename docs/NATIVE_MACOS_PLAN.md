@@ -9,7 +9,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Awaiting user | — | Codex · 31 Swift tests, 49 Electron tests, signing pending |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2` | Codex · 31 Swift tests, 49 Electron tests, 19.5 MiB simulated background |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -87,12 +87,12 @@ Add a read-only sampler under `desktop/macos/scripts/` for the native process tr
 
 | Scenario | Electron | Native prototype | Native full build |
 | --- | ---: | ---: | ---: |
-| Idle, 60 seconds after launch | | 11.0 MiB | |
-| Focusing, windows closed for 5 minutes | | 19.4 MiB | |
-| Last minute of countdown | | 20.0 MiB | |
-| Peak while preparing the same large HEIC | | | |
-| 60 seconds after closing the photo form | | | |
-| After 10 simulated share or discard cycles | | | |
+| Idle, 60 seconds after launch | | 11.0 MiB | 11.1 MiB |
+| Focusing, windows closed for 5 minutes | | 19.4 MiB | 19.5 MiB |
+| Last minute of countdown | | 20.0 MiB | 19.5 MiB |
+| Peak while preparing the same large HEIC | | | 49.9 MiB |
+| 60 seconds after closing the photo form | | | 30.8 MiB |
+| After 10 simulated share or discard cycles | | | 31.0 MiB |
 
 **Decision defaults the user can change** — Use the higher of the idle and five-minute hidden-focus medians. Report photo peaks separately.
 
@@ -200,7 +200,7 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 - [x] Reuse [the helper and installer](../electron/helper/) unchanged with their existing generator and tests. Package the scripts together. Implement comparison with the installed copy and preserve setup, update and recheck actions. Exercise the path only through a fake runner and fake filesystem in this phase. A working matching installation needs no reinstall.
 - [x] Serialize helper calls with timeouts. The only permitted invocation is `/usr/bin/sudo -n /Library/PrivilegedHelperTools/doros-block` with a single fixed argument drawn from `status`, `on` or `off`. Never request a password, run the installer automatically or edit system files directly. Capture the exact executable and argument array in fake-runner assertions.
 - [x] On quit, stop new work, finish pending changes and attempt a bounded final unblock only when the blocker is enabled. Test a missing helper, rejected request, quit during blocking and crash recovery with fakes. Keep the timer usable when blocking is unavailable. Preserve the [known limitations](../electron/README.md#known-limitations).
-- [ ] Complete all six scorecard rows for the full signed build using synthetic data and fake services. Use the same release code paths for timer, image preparation and serialization. Prepare two successive signed builds with the same identity and native bundle ID for the persistence check. Keep shortcut registration and real helper access disabled in both.
+- [x] Complete all six scorecard rows for the full signed build using synthetic data and fake services. Use the same release code paths for timer, image preparation and serialization. Prepare two successive signed builds with the same identity and native bundle ID for the persistence check. Keep shortcut registration and real helper access disabled in both.
 
 ### 🧑 Handoff 2 of 3 · One bundled verification session
 
@@ -217,11 +217,33 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user.** The release executables compiled. Full bundle signing, measurements and handoff 2 results are pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Both handoff builds come from the corrected source. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
 - `desktop/macos/scripts/scorecard.py` uses signed bundles, simulated accounts, synthetic HEIC input, fake posts and an isolated fake helper. Only the user runs `--signed-in` during handoff 2. It still uses isolated drafts and simulated submissions.
+
+Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --verification`. Both passed strict signature verification with authority `Doros Local Development` and identifier `com.doros.native`. The icon and all three helper scripts matched their sources byte for byte. The verification build differs in its signed bundle version.
+
+| Build | Path | CDHash |
+| --- | --- | --- |
+| 1 | `release/native/Doros Native.app` | `9dfe374c275ae74286dd6fc022594ea76cd42f8d` |
+| 2 | `release/native/verification/Doros Native.app` | `02eb027a1c46f0681d99cba90cee9e0d099e6daf` |
+
+**Full build measurements.** Codex ran `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on build 2 without a debugger. Three independent launches per scenario used the same synthetic 17,523,987-byte HEIC. Values are physical footprint in MiB / CPU percent. Photo readings are maxima sampled at one-second intervals. Short conversions can peak between samples.
+
+| Scenario | Run 1 | Run 2 | Run 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 11.1 / 0.0 | 11.2 / 0.0 | 10.9 / 0.0 | 11.1 / 0.0 |
+| Hidden focus | 19.5 / 1.2 | 19.8 / 0.5 | 19.1 / 0.0 | 19.5 / 0.5 |
+| Last minute | 19.5 / 1.1 | 19.8 / 0.0 | 19.1 / 0.5 | 19.5 / 0.5 |
+| Photo peak | 44.2 / 20.2 | 49.9 / 14.9 | 57.8 / 5.9 | 49.9 / 14.9 |
+| Photo form closed for 60 s | 27.7 / 0.0 | 30.8 / 0.0 | 31.3 / 0.0 | 30.8 / 0.0 |
+| After 10 cycles | 35.8 / 0.0 | 31.0 / 0.0 | 30.5 / 0.0 | 31.0 / 0.0 |
+
+The simulated background score passed at 19.5 MiB, 10.5 MiB below target. Both post-photo medians were slightly above 30 MiB. No comparable Electron measurements were supplied. The final decision requires the user's signed-in samples. During the first run the probes hung in AppKit's termination loop. Codex stopped only the verified synthetic probes and corrected the quit path. The complete rerun above exited normally for all six processes. No live helper, shortcut, login item, OAuth callback or production posting was exercised by the agent.
+
+For the user-run check, quit the native app after confirming the signed-in session in the second build. Leave Electron alone. From the repository root run `desktop/macos/scripts/scorecard.py --signed-in --app "/Applications/Doros Native.app"` using the path of the replaced bundle. Keep the Mac awake until the six medians print. This reads the signed-in account and never sends a post.
 
 ## Phase 5 · Verify the packaged app and switch
 
