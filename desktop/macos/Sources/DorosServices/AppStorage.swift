@@ -6,6 +6,8 @@ package struct AppStorage {
     package let directory: URL
     package let baseline: UUID?
     package let signedScore: Bool
+    package let checkMenu: Bool
+    package var showsDockIcon: Bool { baseline == nil }
 
     package init(arguments: [String]) throws {
         let files = FileManager.default
@@ -14,6 +16,7 @@ package struct AppStorage {
         let probe = arguments.firstIndex(of: option).flatMap {
             arguments.dropFirst($0 + 1).first.flatMap(UUID.init(uuidString:))
         }
+        checkMenu = isolated && probe != nil && arguments.contains("--check-menu")
         signedScore = !isolated && probe != nil
         if isolated || signedScore {
             mode = .isolated

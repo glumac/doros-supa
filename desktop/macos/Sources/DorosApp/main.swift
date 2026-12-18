@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var quitting = false
     private var readyToQuit = false
     private var routeAfterLogin: UUID?
+    private var reopenAfterLogin = false
     private let controls: SystemControls
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var window: NSWindow?
@@ -35,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 // User-run only. Read the signed-in account, keep all posts simulated.
                 session = AccountSession(client: try NativeClient())
             } else {
-                session = AccountSession(client: SimulatedClient())
+                session = AccountSession(client: SimulatedClient(signedIn: !storage.checkMenu))
             }
         } else {
             let client = try NativeClient()
@@ -58,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let menu = NSMenu()
         menu.delegate = self
+        // The old quit path persisted "NSStatusItem Visible Item-0 = 0".
+        // Give the real timer a stable name independent of measurement runs.
+        item.autosaveName = storage.mode.statusItemName
+        item.isVisible = true
         item.menu = menu
         item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake),
@@ -71,6 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let appMenu = NSMenu()
         bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
         appMenu.addItem(withTitle: "Quit Doros Native", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let doro = NSMenu(title: "Doro")
+        doro.delegate = self
+        bar.addItem(withTitle: "Doro", action: nil, keyEquivalent: "").submenu = doro
         let edit = NSMenu(title: "Edit")
         bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
         for (name, action, key) in [("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
@@ -81,7 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func reconnect() { updateAccount { await self.session.refresh() } }
-    @objc private func login() { updateAccount { await self.session.signIn() } }
+    @objc private func login() {
+        reopenAfterLogin = true
+        updateAccount { await self.session.signIn() }
+    }
     @objc private func logout() { updateAccount { await self.session.signOut() } }
     @objc private func restore() { NSWorkspace.shared.open(URL(string: "https://crush.quest/restore-account")!) }
 
@@ -106,10 +117,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
             render(Date())
             desktopChanged()
-            if let id = routeAfterLogin, timer.routes(id) { showForm() }
+            if let id = routeAfterLogin, timer.routes(id) {
+                showForm()
+            } else if (storage.mode == .standard || storage.checkMenu) && (owner == nil || reopenAfterLogin) {
+                presentForm(activate: !storage.checkMenu)
+            }
+            reopenAfterLogin = false
             routeAfterLogin = nil
             if storage.baseline != nil {
-                if session.canShare { runBaseline() }
+                if storage.checkMenu || session.canShare { runBaseline() }
                 else { NSApp.terminate(nil) }
             }
         }
@@ -152,7 +168,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             controls.append(to: menu)
             menu.addItem(.separator())
         }
-        _ = entry("Quit Doros Native", #selector(quit), "q")
+        if menu === item.menu { _ = entry("Quit Doros Native", #selector(quit), "q") }
+        else if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menuNeedsUpdate(menu)
+        return menu
     }
 
     private func addTimerItems(_ menu: NSMenu, _ entry: (String, Selector, String) -> NSMenuItem) {
@@ -170,9 +193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let window { window.makeKeyAndOrderFront(nil) }
-        else if storage.mode == .standard { controls.show() }
-        return true
+        guard !quitting, storage.baseline == nil else { return false }
+        if busy { reopenAfterLogin = true }
+        else { showForm() }
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -182,7 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard !quitting else { return .terminateCancel }
         quitting = true
         ticker?.invalidate()
-        item.isVisible = false
         window?.orderOut(nil)
         Task {
             await controls.blocking?.stop()
@@ -269,7 +292,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if window == nil {
             let panel: NSWindow
             let account = session.account?.email ?? ""
-            if let draft = timer.draft, draft.phase == .finished {
+            switch NativePanel.open(owner: owner, phase: timer.draft?.phase) {
+            case .account:
+                let view = SignInForm(state: session.state, signIn: login, restore: restore, retry: reconnect)
+                panel = NSWindow(contentViewController: NSHostingController(rootView: view))
+            case .timer:
+                let view = TimerForm(timer: timer, pauseOrResume: togglePause, cancel: cancel)
+                panel = NSWindow(contentViewController: NSHostingController(rootView: view))
+            case .log:
+                guard let draft = timer.draft else { return }
                 let posts = Posts(session: session, storage: storage, native: native)
                 let model = DraftEditor(draft: draft, account: account, storage: storage, posts: posts,
                     active: { [weak self] in self?.editor?.draft.id == draft.id && self?.owner == draft.owner },
@@ -292,8 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let form = DraftWindow(contentViewController: NSHostingController(rootView: LogForm(editor: model)))
                 form.editor = model
                 panel = form
-            } else {
-                guard timer.draft == nil else { return }
+            case .start:
                 let view = FocusForm(account: account, start: { [weak self] in self?.apply(.start($0)) })
                 panel = NSWindow(contentViewController: NSHostingController(rootView: view))
             }
@@ -329,7 +359,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 extension AppDelegate {
     // Only the isolated scorecard launcher supplies a temporary UUID directory.
     private func runBaseline() {
-        guard let owner else { return }
         func record(_ stage: String) throws {
             let marker = storage.directory.appendingPathComponent(stage)
             let line = "\(ProcessInfo.processInfo.processIdentifier) \(Date().timeIntervalSince1970)"
@@ -338,6 +367,20 @@ extension AppDelegate {
         Task {
             defer { NSApp.terminate(nil) }
             do {
+                if storage.checkMenu {
+                    try await Task.sleep(for: .milliseconds(800))
+                    let loginAction = #selector(login)
+                    guard item.isVisible, item.button?.window?.isVisible == true,
+                          item.button?.image != nil, window?.isVisible == true,
+                          let menu = NSApp.mainMenu?.item(withTitle: "Doro")?.submenu,
+                          let dock = applicationDockMenu(NSApp) else { throw PostError.invalid }
+                    menuNeedsUpdate(menu)
+                    guard [menu, dock].allSatisfy({ $0.items.contains { $0.action == loginAction } })
+                        else { throw PostError.invalid }
+                    try record("menu-ok")
+                    return
+                }
+                guard let owner else { throw PostError.account }
                 let source = storage.directory.appendingPathComponent("phone.heic")
                 if FileManager.default.fileExists(atPath: source.path) {
                     try await measurePhoto(owner: owner, source: source, record: record)
@@ -392,7 +435,9 @@ extension AppDelegate {
 
 }
 
+let storage = try AppStorage(arguments: CommandLine.arguments)
 let app = NSApplication.shared
-let delegate = try AppDelegate(storage: AppStorage(arguments: CommandLine.arguments))
+if !storage.showsDockIcon { app.setActivationPolicy(.accessory) }
+let delegate = try AppDelegate(storage: storage)
 app.delegate = delegate
 app.run()

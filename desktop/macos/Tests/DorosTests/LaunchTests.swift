@@ -63,3 +63,28 @@ import DorosServices
     #expect(score.mode == .isolated)
     #expect(score.baseline != nil)
 }
+
+@Test func nativeControlsAlwaysReachableWithoutTomato() {
+    #expect(NativePanel.open(owner: nil, phase: nil) == .account)
+    let user = UUID()
+    #expect(NativePanel.open(owner: user, phase: nil) == .start)
+    #expect(NativePanel.open(owner: user, phase: .running(deadline: Date())) == .timer)
+    #expect(NativePanel.open(owner: user, phase: .paused(remaining: 60)) == .timer)
+    #expect(NativePanel.open(owner: user, phase: .finished) == .log)
+    #expect(NativePanel.open(owner: nil, phase: .finished) == .account)
+}
+
+@Test func probePresentationIsSeparateFromInstalledApp() throws {
+    let user = try AppStorage(arguments: ["DorosNative"])
+    let test = try AppStorage(arguments: ["DorosNative", "--isolated", "--baseline", UUID().uuidString])
+    #expect(user.showsDockIcon)
+    #expect(!test.showsDockIcon)
+    #expect(test.mode.statusItemName != user.mode.statusItemName)
+}
+
+@Test func menuProbeIsOnlyAvailableInIsolatedMode() throws {
+    let args = ["--baseline", UUID().uuidString, "--check-menu"]
+    #expect(try !AppStorage(arguments: args).checkMenu)
+    #expect(try AppStorage(arguments: ["--isolated"] + args).checkMenu)
+    #expect(try !AppStorage(arguments: ["--signed-in-score", UUID().uuidString, "--check-menu"]).checkMenu)
+}

@@ -97,10 +97,14 @@ package final class NativeClient: AccountClient {
 package final class SimulatedClient: AccountClient {
     private let user = Account(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
                                email: "Local test account")
-    package init() {}
-    package var cached: Account? { user }
-    package func authenticate() async throws -> Account { user }
+    private var signedIn: Bool
+    package init(signedIn: Bool = true) { self.signedIn = signedIn }
+    package var cached: Account? { signedIn ? user : nil }
+    package func authenticate() async throws -> Account {
+        signedIn = true
+        return user
+    }
     package func renewed() async throws -> Account { user }
     nonisolated package func isDeleted(_ id: UUID) async throws -> Bool { false }
-    package func signOut() async throws {}
+    package func signOut() async throws { signedIn = false }
 }
