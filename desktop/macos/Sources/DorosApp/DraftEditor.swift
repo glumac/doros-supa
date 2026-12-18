@@ -16,6 +16,7 @@ final class DraftEditor: ObservableObject {
     private let submission = Submission()
     private let changed: (Draft?) -> Void
     private let active: () -> Bool
+    var accountChanged: (() -> Void)?
 
     init(draft: Draft, account: String, storage: DorosServices.AppStorage, posts: any Posting,
          active: @escaping () -> Bool, changed: @escaping (Draft?) -> Void) {
@@ -94,6 +95,7 @@ final class DraftEditor: ObservableObject {
             message = "Could not verify a unique matching post. Check your feed before retrying."
         } catch PostError.account {
             message = "Check your account in the menu and sign in again. Your draft is saved."
+            accountChanged?()
         } catch {
             message = "Share not confirmed. Check your connection and retry. Your draft is saved."
         }

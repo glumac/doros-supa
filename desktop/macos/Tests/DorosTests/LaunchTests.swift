@@ -54,3 +54,12 @@ import DorosServices
     let pins = try JSONDecoder().decode(Lock.self, from: Data(contentsOf: package.appendingPathComponent("Package.resolved")))
     #expect(pins.pins.first { $0.identity == "supabase-swift" }?.state.version == "2.41.0")
 }
+
+@Test func signedScoreRequiresSeparateExplicitLaunch() throws {
+    let plain = try AppStorage(arguments: ["--isolated", "--signed-in-score", UUID().uuidString])
+    #expect(!plain.signedScore)
+    let score = try AppStorage(arguments: ["--signed-in-score", UUID().uuidString])
+    #expect(score.signedScore)
+    #expect(score.mode == .isolated)
+    #expect(score.baseline != nil)
+}

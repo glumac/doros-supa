@@ -32,6 +32,10 @@ package final class AccountSession {
 
     package init(client: any AccountClient) { self.client = client }
 
+    package func canDisplayDraft(ownedBy id: UUID) -> Bool {
+        account?.id == id && state != .deleted && state != .checking
+    }
+
     package func signIn() async { await resolve(interactive: true) }
     package func refresh() async { await resolve(interactive: false) }
 

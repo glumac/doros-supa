@@ -88,3 +88,19 @@ struct AccountTests {
         #expect(try storage.load(owner: user.id, at: now).draft == nil)
     }
 }
+
+extension AccountTests {
+    @Test func refreshCannotExposeAnotherAccountsDraft() async {
+        let service = FakeAccount(user)
+        let session = AccountSession(client: service)
+        await session.refresh()
+        #expect(session.canDisplayDraft(ownedBy: user.id))
+        service.result = .success(Account(id: UUID(), email: "second@example.invalid"))
+        await session.refresh()
+        #expect(!session.canDisplayDraft(ownedBy: user.id))
+        service.deleted = true
+        service.result = .success(user)
+        await session.refresh()
+        #expect(!session.canDisplayDraft(ownedBy: user.id))
+    }
+}

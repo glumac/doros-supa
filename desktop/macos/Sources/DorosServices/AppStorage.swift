@@ -5,14 +5,19 @@ package struct AppStorage {
     package let mode: LaunchMode
     package let directory: URL
     package let baseline: UUID?
+    package let signedScore: Bool
 
     package init(arguments: [String]) throws {
         let files = FileManager.default
-        if arguments.contains("--isolated") {
+        let isolated = arguments.contains("--isolated")
+        let option = isolated ? "--baseline" : "--signed-in-score"
+        let probe = arguments.firstIndex(of: option).flatMap {
+            arguments.dropFirst($0 + 1).first.flatMap(UUID.init(uuidString:))
+        }
+        signedScore = !isolated && probe != nil
+        if isolated || signedScore {
             mode = .isolated
-            baseline = arguments.firstIndex(of: "--baseline").flatMap {
-                arguments.dropFirst($0 + 1).first.flatMap(UUID.init(uuidString:))
-            }
+            baseline = probe
             directory = files.temporaryDirectory
                 .appendingPathComponent("com.doros.native-\((baseline ?? UUID()).uuidString)", isDirectory: true)
         } else {
@@ -52,5 +57,30 @@ extension AppStorage {
         timer.apply(.tick, at: now, owner: owner)
         if timer.draft != draft { try save(timer.draft, owner: owner) }
         return timer
+    }
+}
+
+extension Preferences {
+    package static func importOnce(into defaults: UserDefaults, source: () -> Data?) {
+        guard !defaults.bool(forKey: "importedDesktopPreferences") else { return }
+        if let data = source() {
+            let settings = Preferences(data: data)
+            defaults.set(settings.inside, forKey: "countdownInTomato")
+            defaults.set(settings.block, forKey: "blockDuringFocus")
+        }
+        defaults.set(true, forKey: "importedDesktopPreferences")
+    }
+
+    package static func cutover() {
+        importOnce(into: .standard) {
+            guard let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+                return nil
+            }
+            for name in ["Doros", "doros-supa"] {
+                let file = root.appendingPathComponent(name).appendingPathComponent("doros-settings.json")
+                if let data = try? Data(contentsOf: file) { return data }
+            }
+            return nil
+        }
     }
 }

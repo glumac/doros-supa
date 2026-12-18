@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{desktop/macos,electron,bin}
 cp -R desktop/macos/{.swift-version,scripts,Resources} "$work/desktop/macos/"
-cp -R electron/assets "$work/electron/"
+cp -R electron/assets electron/helper "$work/electron/"
 cd "$work"
 export PATH="$work/bin:$PATH"
 cat > bin/swift <<'SH'
@@ -27,7 +27,7 @@ set -eu
 if [[ "$1" == --verify ]]; then
     [[ "$2 $3" == '--strict --verbose=2' ]] || exit 1
     [[ -x "$4/Contents/MacOS/DorosNative" ]] || exit 1
-    for icon in PublicConfig.plist icon.icns trayTomato.png trayTomato@2x.png; do
+    for icon in helper/doros-block.sh helper/install-helper.sh PublicConfig.plist icon.icns trayTomato.png trayTomato@2x.png; do
         [[ -s "$4/Contents/Resources/$icon" ]] || exit 1
     done
     plutil -lint "$4/Contents/Info.plist"
@@ -56,3 +56,8 @@ if FAIL_SIGNING=1 desktop/macos/scripts/dev.sh; then
 fi
 diff -u <(printf '%s\n' release debug debug) builds
 diff -u <(printf '%s\n' signing verified signing verified opened signing) calls
+desktop/macos/scripts/build.sh --verification
+[[ "$(plutil -extract CFBundleVersion raw 'release/native/verification/Doros Native.app/Contents/Info.plist')" == 2 ]] || exit 1
+if plutil -extract DorosCutover raw 'release/native/verification/Doros Native.app/Contents/Info.plist' >/dev/null; then
+    exit 1
+fi

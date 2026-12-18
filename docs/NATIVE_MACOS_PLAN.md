@@ -8,8 +8,8 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
-| 3. Photo submission | Awaiting user | — | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Pending | — | — |
+| 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
+| 4. Desktop features and memory decision | Awaiting user | — | Codex · 31 Swift tests, 49 Electron tests, signing pending |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -188,18 +188,18 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex ran `npm run desktop:native:test` (23 passed) and `npm test -- --run src/hooks/__tests__/nativeContract.test.tsx` (1 passed). Both read the same fixture. The fixture caught a missing UTC suffix during development. `npx tsc --noEmit` reports 175 errors identical to the output of an isolated archive of `28dad1f`.
+**Awaiting user at handoff 2.** Codex verified `9bbe416` with `npm run desktop:native:test` (23 passed) and `npm test -- --run src/hooks/__tests__/nativeContract.test.tsx` (1 passed). Both read the same fixture. The fixture caught a missing UTC suffix during development. `npx tsc --noEmit` reports 175 errors identical to the output of an isolated archive of `28dad1f`.
 - Synthetic 4032 × 3024 HEIC went from 17,523,987 to 2,811,879 bytes, PNG from 33,972,686 to 3,915,956. A padded 5,242,880-byte PNG stayed unchanged. One byte over became 52,445 bytes. Image I/O tests also covered orientation, animation, failed encodes, corruption, dropped or picked files, bitmap conversions, paste routing, replacement, removal and reopening after source deletion. Finder and keyboard interaction need manual confirmation.
 - Fakes covered missing or mismatched sessions, double submission, interrupted upload, same-path 409, lost insert response, 23505 owner checks and lookup before server-generated ID retries. No live posts, uploads or cleanup attempted. Live submission and display remain unverified.
 
 ## Phase 4 · Restore the desktop conveniences
 
-- [ ] Use [UserNotifications](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter) for a single completion notice per session. Suppress it when the completion window is already in front. Test denied permission, click routing, sleep, relaunch and stale clicks. Keep the check badge and **Log Doro…** usable without permission.
-- [ ] **Show Doros** opens [https://crush.quest](https://crush.quest) in the default browser. Map ⌥⌘D to it with graceful conflict handling. Keep Dock reopen, explicit Quit and [Launch at Login](https://developer.apple.com/documentation/servicemanagement/smappservice) for the installed build. Import only validated `countdownInTomato` and `blockDuringFocus` preferences from Electron once at cutover. Preserve its original files.
-- [ ] Port the decisions in [blocker.ts](../electron/blocker.ts) using [the existing tests](../electron/__tests__/blocker.test.ts) as examples. Cover active focus, pause, resume, cancel, expiry, persistent manual block, session-only unblock, the focus preference, 3-second unblock delay and 15-second startup cleanup. Reconcile after wake.
-- [ ] Reuse [the helper and installer](../electron/helper/) unchanged with their existing generator and tests. Package the scripts together. Implement comparison with the installed copy and preserve setup, update and recheck actions. Exercise the path only through a fake runner and fake filesystem in this phase. A working matching installation needs no reinstall.
-- [ ] Serialize helper calls with timeouts. The only permitted invocation is `/usr/bin/sudo -n /Library/PrivilegedHelperTools/doros-block` with a single fixed argument drawn from `status`, `on` or `off`. Never request a password, run the installer automatically or edit system files directly. Capture the exact executable and argument array in fake-runner assertions.
-- [ ] On quit, stop new work, finish pending changes and attempt a bounded final unblock only when the blocker is enabled. Test a missing helper, rejected request, quit during blocking and crash recovery with fakes. Keep the timer usable when blocking is unavailable. Preserve the [known limitations](../electron/README.md#known-limitations).
+- [x] Use [UserNotifications](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter) for a single completion notice per session. Suppress it when the completion window is already in front. Test denied permission, click routing, sleep, relaunch and stale clicks. Keep the check badge and **Log Doro…** usable without permission.
+- [x] **Show Doros** opens [https://crush.quest](https://crush.quest) in the default browser. Map ⌥⌘D to it with graceful conflict handling. Keep Dock reopen, explicit Quit and [Launch at Login](https://developer.apple.com/documentation/servicemanagement/smappservice) for the installed build. Import only validated `countdownInTomato` and `blockDuringFocus` preferences from Electron once at cutover. Preserve its original files.
+- [x] Port the decisions in [blocker.ts](../electron/blocker.ts) using [the existing tests](../electron/__tests__/blocker.test.ts) as examples. Cover active focus, pause, resume, cancel, expiry, persistent manual block, session-only unblock, the focus preference, 3-second unblock delay and 15-second startup cleanup. Reconcile after wake.
+- [x] Reuse [the helper and installer](../electron/helper/) unchanged with their existing generator and tests. Package the scripts together. Implement comparison with the installed copy and preserve setup, update and recheck actions. Exercise the path only through a fake runner and fake filesystem in this phase. A working matching installation needs no reinstall.
+- [x] Serialize helper calls with timeouts. The only permitted invocation is `/usr/bin/sudo -n /Library/PrivilegedHelperTools/doros-block` with a single fixed argument drawn from `status`, `on` or `off`. Never request a password, run the installer automatically or edit system files directly. Capture the exact executable and argument array in fake-runner assertions.
+- [x] On quit, stop new work, finish pending changes and attempt a bounded final unblock only when the blocker is enabled. Test a missing helper, rejected request, quit during blocking and crash recovery with fakes. Keep the timer usable when blocking is unavailable. Preserve the [known limitations](../electron/README.md#known-limitations).
 - [ ] Complete all six scorecard rows for the full signed build using synthetic data and fake services. Use the same release code paths for timer, image preparation and serialization. Prepare two successive signed builds with the same identity and native bundle ID for the persistence check. Keep shortcut registration and real helper access disabled in both.
 
 ### 🧑 Handoff 2 of 3 · One bundled verification session
@@ -217,7 +217,11 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-Pending. Record commit, commands, fake-runner results, bundled checks, full scorecard readings, memory decision and verifier here.
+**Awaiting user.** The release executables compiled. Full bundle signing, measurements and handoff 2 results are pending.
+- Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
+- Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
+- Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
+- `desktop/macos/scripts/scorecard.py` uses signed bundles, simulated accounts, synthetic HEIC input, fake posts and an isolated fake helper. Only the user runs `--signed-in` during handoff 2. It still uses isolated drafts and simulated submissions.
 
 ## Phase 5 · Verify the packaged app and switch
 

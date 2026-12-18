@@ -7,8 +7,12 @@ output=release/native
 if [[ "${1:-}" == --development ]]; then
     configuration=debug
     output+=/debug
+elif [[ "${1:-}" == --verification ]]; then
+    output+=/verification
+elif [[ "${1:-}" == --installed ]]; then
+    output+=/installed
 elif [[ $# != 0 ]]; then
-    echo "Usage: $0 [--development]" >&2
+    echo "Usage: $0 [--development|--verification|--installed]" >&2
     exit 2
 fi
 
@@ -23,6 +27,17 @@ cp "$native/.build/$configuration/DorosNative" "$contents/MacOS/"
 cp "$native/Resources/Info.plist" "$contents/"
 cp electron/assets/{icon.icns,trayTomato.png,trayTomato@2x.png} "$contents/Resources/"
 python3 "$native/scripts/config.py" "$contents/Resources/PublicConfig.plist"
+mkdir -p "$contents/Resources/helper"
+cp electron/helper/*.sh "$contents/Resources/helper/"
+for resource in "$native/.build/$configuration"/*.bundle; do
+    if [[ -d "$resource" ]]; then cp -R "$resource" "$contents/Resources/"; fi
+done
+if [[ "${1:-}" == --verification ]]; then
+    plutil -replace CFBundleVersion -string 2 "$contents/Info.plist"
+elif [[ "${1:-}" == --installed ]]; then
+    plutil -replace CFBundleVersion -string 3 "$contents/Info.plist"
+    plutil -insert DorosCutover -string enabled "$contents/Info.plist"
+fi
 plutil -lint "$contents/Info.plist"
 
 identity="${DOROS_SIGN_IDENTITY:-Doros Local Development}"

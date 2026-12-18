@@ -15,6 +15,7 @@ package struct Draft: Codable, Equatable, Sendable {
     package var phase: Phase
     package var attachment: Attachment?
     package var progress: Progress?
+    package var noticeHandled: Bool?
 
     package init(id: UUID, owner: UUID, started: Date, task: String, phase: Phase) {
         self.id = id
@@ -88,5 +89,17 @@ package struct Countdown {
         let seconds = Int(max(0, interval))
         time = String(format: "%02d:%02d", seconds / 60, seconds % 60)
         label = String(seconds >= 60 ? (seconds + 59) / 60 : seconds)
+    }
+}
+
+extension FocusTimer {
+    package mutating func takeNotice(allowed: Bool, front: Bool) -> UUID? {
+        guard draft?.phase == .finished, draft?.noticeHandled != true else { return nil }
+        draft?.noticeHandled = true
+        return allowed && !front ? draft?.id : nil
+    }
+
+    package func routes(_ id: UUID) -> Bool {
+        draft?.phase == .finished && draft?.id == id
     }
 }

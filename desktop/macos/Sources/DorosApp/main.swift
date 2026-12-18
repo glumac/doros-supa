@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let native: NativeClient?
     private var owner: UUID?
     private var busy = false
+    private var quitting = false
+    private var routeAfterLogin: UUID?
+    private let controls: SystemControls
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var window: NSWindow?
     private var editor: DraftEditor?
@@ -27,17 +30,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     init(storage: AppStorage) throws {
         if storage.mode == .isolated {
             native = nil
-            session = AccountSession(client: SimulatedClient())
+            if storage.signedScore {
+                // User-run only. Read the signed-in account, keep all posts simulated.
+                session = AccountSession(client: try NativeClient())
+            } else {
+                session = AccountSession(client: SimulatedClient())
+            }
         } else {
             let client = try NativeClient()
             native = client
             session = AccountSession(client: client)
         }
         self.storage = storage
+        controls = SystemControls(mode: storage.mode)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureMenus()
+        controls.route = { [weak self] id in
+            guard let self else { return }
+            if self.busy { self.routeAfterLogin = id }
+            else if self.timer.routes(id) { self.showForm() }
+        }
         if storage.mode == .standard {
             inside = UserDefaults.standard.object(forKey: "countdownInTomato") as? Bool ?? true
         }
@@ -45,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.delegate = self
         item.menu = menu
         item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake),
             name: NSWorkspace.didWakeNotification, object: nil)
         render(Date())
         reconnect()
@@ -80,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let id = session.account?.id
             owner = nil
             timer = FocusTimer()
-            if let id, session.state != .deleted {
+            if let id, session.canDisplayDraft(ownedBy: id) {
                 do {
                     timer = try storage.load(owner: id, at: Date())
                     owner = id
@@ -89,7 +103,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
             render(Date())
-            if storage.baseline != nil { runBaseline() }
+            desktopChanged()
+            if let id = routeAfterLogin, timer.routes(id) { showForm() }
+            routeAfterLogin = nil
+            if storage.baseline != nil {
+                if session.canShare { runBaseline() }
+                else { NSApp.terminate(nil) }
+            }
         }
     }
 
@@ -125,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(.separator())
         entry("Countdown in Tomato", #selector(toggleStyle), "").state = inside ? .on : .off
         menu.addItem(.separator())
+        if storage.mode == .standard {
+            controls.profile = owner
+            controls.append(to: menu)
+            menu.addItem(.separator())
+        }
         _ = entry("Quit Doros Native", #selector(quit), "q")
     }
 
@@ -142,6 +167,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let window { window.makeKeyAndOrderFront(nil) }
+        else if storage.mode == .standard { controls.show() }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !quitting else { return .terminateLater }
+        quitting = true
+        ticker?.invalidate()
+        item.isVisible = false
+        window?.orderOut(nil)
+        Task {
+            await controls.blocking?.stop()
+            // Every network step already has an atomic checkpoint for recovery.
+            for _ in 0..<80 where editor?.busy == true {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    private func desktopChanged(wake: Bool = false) {
+        guard !quitting else { return }
+        controls.blocking?.update(timer.draft, wake: wake)
+        guard storage.mode == .standard, let owner else { return }
+        let front = editor != nil && window?.isKeyWindow == true
+        var next = timer
+        let notice = next.takeNotice(allowed: true, front: front)
+        if next.draft != timer.draft {
+            do {
+                try storage.save(next.draft, owner: owner)
+                timer = next
+                if let notice { controls.notify(notice) }
+            } catch { failure("Could not save notification status.") }
+        }
+    }
+
+    @objc private func wake() { tick(); desktopChanged(wake: true) }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func tick() { apply(.tick) }
     @objc private func togglePause() { apply(timer.ticking ? .pause : .resume) }
@@ -153,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func apply(_ action: FocusTimer.Action) {
-        guard let owner else { return }
+        guard !quitting, let owner else { return }
         let now = Date()
         var next = timer
         next.apply(action, at: now, owner: owner, duration: duration)
@@ -166,7 +231,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
             let changedPhase = timer.draft?.phase != next.draft?.phase
             timer = next
-            if changedPhase { window?.close() }
+            if changedPhase {
+                window?.close()
+                if case .start = action, storage.mode == .standard { controls.requestPermission() }
+                desktopChanged()
+            }
         }
         render(now)
     }
@@ -201,9 +270,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     changed: { [weak self] saved in
                         guard let self, self.timer.draft?.id == draft.id else { return }
                         self.timer = FocusTimer(draft: saved)
-                        if saved == nil { self.window?.close() }
+                        if saved == nil { self.window?.close(); self.desktopChanged() }
                         self.render(Date())
                     })
+                model.accountChanged = { [weak self] in
+                    guard let self, !self.session.canDisplayDraft(ownedBy: draft.owner) else { return }
+                    self.window?.close()
+                    self.owner = nil
+                    self.timer = FocusTimer()
+                    self.render(Date())
+                    self.desktopChanged()
+                    Task { @MainActor in self.reconnect() }
+                }
                 editor = model
                 let form = DraftWindow(contentViewController: NSHostingController(rootView: LogForm(editor: model)))
                 form.editor = model
@@ -254,31 +332,58 @@ extension AppDelegate {
         Task {
             defer { NSApp.terminate(nil) }
             do {
-                try record("idle")
-                try await Task.sleep(for: .seconds(65))
-                for _ in 0..<5 {
+                let source = storage.directory.appendingPathComponent("phone.heic")
+                if FileManager.default.fileExists(atPath: source.path) {
+                    try await measurePhoto(owner: owner, source: source, record: record)
+                } else {
+                    try record("idle")
+                    try await Task.sleep(for: .seconds(65))
                     presentForm(activate: false)
-                    try await Task.sleep(for: .milliseconds(600))
-                    guard window?.isVisible == true else { return }
+                    try await Task.sleep(for: .seconds(1))
                     window?.close()
-                    try await Task.sleep(for: .milliseconds(400))
+                    // Restore a 25-minute session with six minutes left.
+                    let now = Date()
+                    timer.apply(.start("Simulated focus"), at: now - 19 * 60, owner: owner)
+                    try storage.save(timer.draft, owner: owner)
+                    timer = try storage.load(owner: owner, at: now)
+                    render(now)
+                    desktopChanged()
+                    try record("focus")
+                    try await Task.sleep(for: .seconds(340))
                 }
-                try record("closed")
-                try await Task.sleep(for: .seconds(65))
-                // Restore a 25-minute session with six minutes left. Measure it
-                // after five minutes hidden and again with 30 seconds left.
-                let now = Date()
-                timer.apply(.start("Simulated focus"), at: now - 19 * 60, owner: owner)
-                try storage.save(timer.draft, owner: owner)
-                timer = try storage.load(owner: owner, at: now)
-                render(now)
-                try record("focus")
-                try await Task.sleep(for: .seconds(340))
             } catch {
                 try? record("failed")
             }
         }
     }
+    private func measurePhoto(owner: UUID, source: URL, record: (String) throws -> Void) async throws {
+        for cycle in 0..<10 {
+            let now = Date()
+            timer.apply(.start("Synthetic photo"), at: now - 1600, owner: owner)
+            try storage.save(timer.draft, owner: owner)
+            apply(.tick)
+            presentForm(activate: false)
+            guard let editor else { throw PostError.invalid }
+            try await Task.sleep(for: .milliseconds(300))
+            if cycle == 0 { try record("preparing") }
+            await editor.prepare(.file(source))
+            guard editor.thumbnail != nil else { throw PhotoError.corrupt }
+            if cycle == 0 {
+                try record("prepared")
+                window?.close()
+                try record("photo-closed")
+                try await Task.sleep(for: .seconds(65))
+                presentForm(activate: false)
+            }
+            guard let current = self.editor else { throw PostError.invalid }
+            if cycle.isMultiple(of: 2) { await current.share() }
+            else { current.finish() }
+            guard timer.draft == nil && window == nil else { throw PostError.invalid }
+        }
+        try record("cycles")
+        try await Task.sleep(for: .seconds(75))
+    }
+
 }
 
 let app = NSApplication.shared
