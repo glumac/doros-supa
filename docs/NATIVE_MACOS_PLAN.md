@@ -1,0 +1,220 @@
+# Doros for Mac · Native menu bar app
+
+Build the daily focus workflow in Swift and keep the React site for browsing. A signed-in user can start a doro, close every window, finish, attach a photo and share it without opening a browser. The app uses no embedded web view, Electron, Bun or JavaScript runtime.
+
+### Progress
+
+| Phase | Status | Commit | Verified-by |
+| --- | --- | --- | --- |
+| 1. Timer and memory baseline | Pending | — | — |
+| 2. Sign-in and drafts | Pending | — | — |
+| 3. Photo submission | Pending | — | — |
+| 4. Desktop features and memory decision | Pending | — | — |
+| 5. Verification and switch | Pending | — | — |
+
+**Stop and hand off to the user at every step marked 🧑**
+
+Group the marked steps into three checklists. Send each checklist once with the build path, actions and results needed. The user performs the marked actions. Wait for their report before continuing past that handoff. Never infer success from silence.
+
+1. **Signing** in Phase 1, once the build script is ready.
+2. **Bundled checks** at the end of Phase 4, covering sign-in, production posts and OS integration together. Implement and test Phases 2–4 in order with fakes first. Leave their status at **Awaiting user** until the corresponding checks pass.
+3. **Switch and acceptance** in Phase 5, including conditional rollback instructions. Keep all switch actions with the user.
+
+Write failing tests before each behavior. Commit each phase separately. Update the progress table and each phase's **Status** with the implementation commit, commands, results, measurements and verifier. Record the hash after committing the implementation, in the next documentation update. Mark incomplete or blocked checks explicitly. Never put credentials, callbacks or personal data in the evidence.
+
+### Protect the running app
+
+- The agent never quits, restarts, reconfigures or drives the user's Electron app. Leave its profile, timer, login item and shortcut alone. Use only the native bundle ID `com.doros.native` and `~/Library/Application Support/com.doros.native/`. Give automated runs separate temporary data directories and simulated accounts.
+- Automated runs never call the installed helper, register the global shortcut, claim `doros://`, modify login items or write to production Supabase. Inject fakes before startup, including cleanup and wake handling. Do not use real credentials or personal photos in automated tests.
+- Both apps control the same machine-wide helper. Whichever calls `off` last wins, even if the other app is focusing. Keep the native helper disabled through handoff 2. Only the user enables it after quitting Electron in handoff 3.
+
+## What the user sees
+
+| Moment | Native behavior |
+| --- | --- |
+| First launch | Sign in with Google through the system authentication session. Show which account will share the doro. |
+| Idle | Click the red tomato, choose **Start a Doro…**, type a task and press Return to start 25 minutes. |
+| Focusing | Show minutes inside the tomato, then seconds in the last minute. Offer Pause, Resume, Cancel and the existing site blocking controls. Closing the window leaves the timer running. |
+| Finished | Unblock sites according to the current override. Show a green check until the doro is shared or discarded. When the app is in the background, send one notification. Clicking it or **Log Doro…** opens the same draft. |
+| Sharing | Show original start time, editable task, **Notes (public)**, one optional photo, account, **Discard** and **Share**. Closing the form keeps the draft. Sharing returns the tomato to idle. |
+| Browsing | Open [crush.quest](https://crush.quest/) for the feed and sidebar leaderboard, `/user/<userId>` for a profile and `/stats` for statistics in the default browser. Browser sign-in is independent. |
+
+Swift owns the Mac timer and local drafts. Electron currently mirrors the web timer through [useDesktopTimerSync](../src/hooks/useDesktopTimerSync.ts). That mirroring goes away. **A doro started in the browser will not appear in the menu bar.** Only submitted doros are shared through Supabase. Live timer handoff, a native feed, a new backend and changes to the React site's behavior are out of scope.
+
+## Implementation approach
+
+Create a Swift package at `desktop/macos/` alongside [the current app](DESKTOP_APP_PLAN.md). Pin **Swift 6.1.2** in `.swift-version` and check `swift --version` before building. Set `swift-tools-version: 6.1` and minimum **macOS 13** for `SMAppService` in the package and bundle. Pin [supabase-swift 2.41.0](https://github.com/supabase/supabase-swift/releases/tag/v2.41.0) with `exact: "2.41.0"` in Phase 2 and commit `Package.resolved`. If a pin cannot resolve, report the exact failure and continue independent work with fakes. Do not silently float versions.
+
+Use AppKit for the [menu bar item](https://developer.apple.com/documentation/appkit/nsstatusitem), menus and window lifecycle. Start with small SwiftUI forms hosted on demand. If the memory measurements point to the forms, compare an AppKit version before rewriting them.
+
+| Location under `desktop/macos/` | Responsibility |
+| --- | --- |
+| `Sources/DorosCore/` | Timer transitions, draft model, submission rules, blocker decisions and injectable clock. Keep these testable without a UI, network or helper. |
+| `Sources/DorosApp/` | App delegate, status item, tomato artwork, start and completion windows, settings, notifications, login item and shortcut. |
+| `Sources/DorosServices/` | Authentication, Supabase storage and database adapters, photo preparation, local persistence and helper execution. |
+| `Tests/` | Swift unit tests, fake services, synthetic images and integration fixtures. |
+| `Resources/`, `scripts/` | Info.plist, app icon, packaged helper resources and a reproducible script to assemble and sign an arm64 app for personal use. |
+
+If SwiftPM cannot infer this layout, specify explicit target paths and copy bundle resources in the packaging script. Keep the three source directories stable for the sync rule.
+
+## Phase 1 · Measure a working timer
+
+- [ ] Apply the **desktop/macos (Swift)** section in [repository instructions](../AGENTS.md) from the first change. Keep Core, App and Services separate. Mirror changes to `useCreatePomodoroMutation`, `src/lib/imageValidation.ts` and `src/lib/storage.ts` in `desktop/macos/Sources/DorosServices/`. Add the shared fixture in Phase 3.
+- [ ] Add `Package.swift`, an app entry point, tests and three root npm scripts. Keep existing Electron scripts intact. Implement each wrapper with a script under `desktop/macos/scripts/` so it can be run directly if npm fails.
+  - `desktop:native:test` runs plain `swift test --package-path desktop/macos` with no network, Keychain or helper access.
+  - `desktop:native:build` runs `swift build -c release --package-path desktop/macos`, assembles `release/native/Doros Native.app` with its resources and Info.plist, signs it and runs `codesign --verify --strict --verbose=2` on the bundle.
+  - `desktop:native:dev` builds and signs the development **.app**, then launches it with `open` in isolated mode. Never launch the executable with `swift run`. UserNotifications needs a bundle. Use the same bundle-only launch path for release measurements.
+
+### 🧑 Handoff 1 of 3 · Signing
+
+- [ ] 🧑 In Keychain Access, use [Certificate Assistant](https://support.apple.com/guide/keychain-access/create-self-signed-certificates-kyca8916/mac) to create a stable self-signed **Code Signing** identity named `Doros Local Development` once. Confirm it is available for signing. Supply only the identity name to the build script. Keep the private key in Keychain.
+- [ ] Use that identity for every rebuild with the same bundle ID. Ad-hoc signatures can change between builds, disrupting Keychain access, notifications and login items. Fail visibly if the chosen identity disappears. **If the user declines** the certificate, use ad-hoc signing and store the session in an owner-only `0600` file in a `0700` native Application Support directory. Apply the permissions on every atomic replacement and delete the file on sign-out. Explain that the file lacks Keychain protection and record the selected mode.
+
+### Timer and baseline
+
+- [ ] Start with a local task field and a fake signed-in account. Use a 25-minute production timer and a short debug-only duration. Keep the prototype away from the real helper, login items, global shortcut and production URL scheme.
+- [ ] Model `idle → running → finished draft → idle` with a separate `running ⇄ paused` transition. Only running sessions finish at zero. Cancel returns to idle. Hold the original UTC start time across pauses. Persist the deadline when running and the remaining duration when paused. Recompute from the deadline after wake or relaunch.
+- [ ] Match [countdown.ts](../electron/countdown.ts) and [tray.ts](../electron/tray.ts). Render a red, full-color tomato, dim it on pause, support the optional `MM:SS` title and display exact time on hover. Test 25:00, 1:00, 0:59, zero, cancel, sleep past zero and relaunch. Stop ticking while idle or paused. Cache only a bounded set of images.
+- [ ] Measure the release build with the start window closed. Repeat after opening and closing the form several times. Record a baseline before adding the Supabase SDK and photo pipeline.
+
+### Memory scorecard
+
+On the 16 GB Mac, use signed release builds without a debugger. Run `vmmap --summary <pid>` for the app and each of its own child processes. Sum **Physical footprint** in MiB at each sample, excluding unrelated processes and the system browser. Record CPU alongside it with `ps -p <pid> -o %cpu=`. Perform three independent runs per scenario and enter the median of the three totals. For peak photo use, sample once a second during preparation and take the median of the three run maxima. Record raw readings and the build in Status.
+
+Measure idle 60 seconds after launch with windows closed, focus after five minutes hidden, and the last minute at 30 seconds remaining. For row 6 sample 60 seconds after the tenth cycle. Leave unsupported scenarios blank with a reason. Historical Electron readings of about 310 MB at launch and 232 MB after a minute used a different method. Use only matching user-supplied Electron measurements for numerical comparisons. Never restart Electron to fill this table.
+
+Add a read-only sampler under `desktop/macos/scripts/` for the native process tree. Reuse it during handoff 2 so the user can collect the signed-in medians without manually timing each sample. If sampling fails, report the command and error. Never weaken signing or permissions to obtain a reading.
+
+| Scenario | Electron | Native prototype | Native full build |
+| --- | ---: | ---: | ---: |
+| Idle, 60 seconds after launch | | | |
+| Focusing, windows closed for 5 minutes | | | |
+| Last minute of countdown | | | |
+| Peak while preparing the same large HEIC | | | |
+| 60 seconds after closing the photo form | | | |
+| After 10 simulated share or discard cycles | | | |
+
+**Decision defaults the user can change** — Use the higher of the idle and five-minute hidden-focus medians. Report photo peaks separately.
+
+| Background footprint | Action |
+| --- | --- |
+| ≤ 30 MiB | Pass. |
+| > 30 through 60 MiB | Continue and report the overage. |
+| > 60 MiB | Profile the prototype and repeat the measurements. If the full build exceeds 60 MiB, stop and report to the user before Phase 5. |
+
+Check retained windows, decoded images, graphics caches and background work using [Apple's memory guidance](https://developer.apple.com/documentation/xcode/gathering-information-about-memory-use). Never count a missing measurement as a pass.
+
+### Done when
+
+The signed packaged app launches, the listed timer cases pass in tests, and the native prototype has measurements in rows 1–3. Record the signing choice and memory decision.
+
+### Status
+
+Pending. Record commit, commands and results, signing mode, three readings per scenario, medians and verifier here.
+
+## Phase 2 · Sign in and recover drafts
+
+- [ ] Add the pinned [Supabase Swift client](https://supabase.com/docs/reference/swift/auth-signinwithoauth) and lockfile. Supply the same project URL and public client key used by [the web client](../src/lib/supabaseClient.ts) through local build configuration. Never bundle a privileged key. Keep existing access policies in effect.
+- [ ] Use Google via [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow). Reuse `doros://auth-callback`, already allowed in Supabase Redirect URLs per [the desktop plan](DESKTOP_APP_PLAN.md). The authentication session intercepts the `doros` callback itself. Validate the callback host. No Launch Services registration, Electron shutdown, web OAuth edit or dashboard change is needed. Simulate callbacks in tests.
+- [ ] Use the session store selected in Phase 1. Test cancellation, renewal, offline launch, expired login and sign-out with fakes. Keep callback URLs and credentials out of logs. Follow [the account restore flow](../src/App.tsx) for a deleted profile and prevent submission while account status is unresolved.
+- [ ] Store one atomic, account-scoped draft in Application Support. Include a stable UUID, owner, task, notes, start time, timer state, attachment reference and submission progress. Keep credentials separate. Restore after a crash, including when the timer expired while the app was closed.
+- [ ] Preserve unfinished work through connection loss and reauthentication. Never show or submit one account's draft under another account. Resolve a finished draft before starting the next doro. Test that closing the form, quitting and explicitly discarding have distinct results.
+
+### Done when
+
+Relaunch during focus, while paused or after completion restores the correct task and time. An expired session allows the same user to sign back in without losing the draft. The user confirms real sign-in and persistence across rebuilds in handoff 2.
+
+### Status
+
+Pending. Record commit, commands, recovery test results, SDK pin and handoff 2 session-store result here.
+
+## Phase 3 · Share a doro with an optional photo
+
+Use [CreateDoro.tsx](../src/components/CreateDoro.tsx), [imageValidation.ts](../src/lib/imageValidation.ts) and [storage.ts](../src/lib/storage.ts) as the compatibility references. The native form previews locally and defers upload until **Share** so replacing a photo before sharing creates no remote files.
+
+### Photo input and memory
+
+- [ ] Accept one image from a file picker, Finder drag and drop, or ⌘V for a copied image or screenshot. Preserve ordinary text paste in the task and notes fields. Show a thumbnail with Replace and Remove actions. Keep sharing without a photo available.
+- [ ] Validate the actual image format. Support PNG, JPEG, GIF and WebP. Convert HEIC or HEIF to an orientation-correct JPEG and pasted bitmap data to PNG or JPEG. Match the type, extension and encoded bytes. Keep valid images at or below **5,242,880 bytes**, including animated GIFs.
+- [ ] For larger files, downsample proportionally to a long edge of at most 2400 px, then try JPEG quality 0.90, 0.80, 0.70 and 0.60. If necessary repeat at 1800 and 1200 px without upscaling. Check the bytes after every encode and keep the first result that fits. Preview the actual output and flag conversion to a still image for oversized animations. The feed and detail views request 630 and 1200 px heights. Give an actionable size error only after conversion fails. Report corrupt or unsupported input separately.
+- [ ] Copy the prepared attachment into the draft directory so it survives relaunch. Use [Image I/O thumbnails](https://developer.apple.com/documentation/imageio/cgimagesourcecreatethumbnailatindex(_:_:_:)) for previews. Process images off the main thread, limit decoded dimensions, and release full-size buffers after conversion. Delete unneeded local copies on replacement, removal, confirmed share or discard.
+- [ ] Test all input methods, a rotated phone photo, animated GIF, a large Retina screenshot that shrinks successfully, exactly 5 MiB unchanged, one byte over triggering conversion, exhausted conversion attempts, bad data, repeated replacement and reopening a draft after the source file moves.
+
+### Supabase contract and retry behavior
+
+Match [the web mutation](../src/hooks/useMutations.ts) and [generated database types](../src/types/supabase.ts). Use the draft UUID as the row ID. The user verifies the live contract in handoff 2.
+
+- [ ] Add one shared `desktop/macos/Tests/Fixtures/pomodoro.json` with synthetic inputs, expected insert payloads with and without a photo, and the relative storage path format. Load that same file from Vitest and Swift tests. Assert common values, nulls, UTC and `<user-id>/<filename>.<ext>`. Cover the web timestamp filename and omitted ID alongside the native stable attachment name and explicit UUID. Keep the web behavior unchanged.
+
+| `pomodoros` column | Value |
+| --- | --- |
+| `id` | Stable draft UUID reused on retries |
+| `user_id` | Signed-in owner, verified against the draft |
+| `launch_at` | Original start instant in UTC, including across midnight or a long pause |
+| `task` | Final edited task, required after trimming |
+| `notes` | Public notes or `null` |
+| `completed` | `true` |
+| `image_url` | Relative object path in `pomodoro-images` or `null`. The existing feed creates signed display URLs. |
+
+1. Disable duplicate submissions while preparing or sharing. Verify the owner, refresh authentication if needed and persist the pending operation before network work.
+2. If a photo exists, [upload it](https://supabase.com/docs/reference/swift/storage-from-upload) to the existing private bucket under `<user-id>/<stable-attachment-id>.<ext>` with upsert disabled. Treat HTTP 409 on this user's exact pending path as already uploaded. Record success locally. Reuse that path on retry. A replacement gets a new ID. Never overwrite a file.
+3. [Insert the row](https://supabase.com/docs/reference/swift/insert) with the draft UUID. On PostgreSQL `23505` during retry, fetch that ID and confirm its `user_id` matches the signed-in owner. Treat a confirmed match as committed. Otherwise keep the draft and report the conflict.
+4. **UUID fallback** — Only if the deployed table rejects client-supplied IDs, omit `id` and let the server generate it. Before retrying, look for a previous insert by owner + original `launch_at` + final `task`. A single confirmed match succeeds. Retry only after a successful lookup finds no match. Preserve the draft on ambiguous results.
+5. On failure, preserve task, notes and photo, explain the error and offer Retry. Accept orphaned uploads as the web app does. Do no remote cleanup. Clear the draft and green badge only after confirmed success or explicit discard.
+
+### Done when
+
+Both fixture suites and the photo tests pass. Cover an expired session, interrupted upload, insert failure after upload, lost success response, double click, own-path 409, matching and mismatched 23505 owners and the UUID fallback. Handoff 2 confirms both submissions and their web display. Native submissions cannot invalidate a browser's React Query cache directly.
+
+### Status
+
+Pending. Record commit, Vitest and Swift commands, image sizes before and after conversion, retry results and user verification from handoff 2 here.
+
+## Phase 4 · Restore the desktop conveniences
+
+- [ ] Use [UserNotifications](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter) for a single completion notice per session. Suppress it when the completion window is already in front. Test denied permission, click routing, sleep, relaunch and stale clicks. Keep the check badge and **Log Doro…** usable without permission.
+- [ ] **Show Doros** opens [https://crush.quest](https://crush.quest) in the default browser. Map ⌥⌘D to it with graceful conflict handling. Keep Dock reopen, explicit Quit and [Launch at Login](https://developer.apple.com/documentation/servicemanagement/smappservice) for the installed build. Import only validated `countdownInTomato` and `blockDuringFocus` preferences from Electron once at cutover. Preserve its original files.
+- [ ] Port the decisions in [blocker.ts](../electron/blocker.ts) using [the existing tests](../electron/__tests__/blocker.test.ts) as examples. Cover active focus, pause, resume, cancel, expiry, persistent manual block, session-only unblock, the focus preference, 3-second unblock delay and 15-second startup cleanup. Reconcile after wake.
+- [ ] Reuse [the helper and installer](../electron/helper/) unchanged with their existing generator and tests. Package the scripts together. Implement comparison with the installed copy and preserve setup, update and recheck actions. Exercise the path only through a fake runner and fake filesystem in this phase. A working matching installation needs no reinstall.
+- [ ] Serialize helper calls with timeouts. The only permitted invocation is `/usr/bin/sudo -n /Library/PrivilegedHelperTools/doros-block` with a single fixed argument drawn from `status`, `on` or `off`. Never request a password, run the installer automatically or edit system files directly. Capture the exact executable and argument array in fake-runner assertions.
+- [ ] On quit, stop new work, finish pending changes and attempt a bounded final unblock only when the blocker is enabled. Test a missing helper, rejected request, quit during blocking and crash recovery with fakes. Keep the timer usable when blocking is unavailable. Preserve the [known limitations](../electron/README.md#known-limitations).
+- [ ] Complete all six scorecard rows for the full signed build using synthetic data and fake services. Use the same release code paths for timer, image preparation and serialization. Prepare two successive signed builds with the same identity and native bundle ID for the persistence check. Keep shortcut registration and real helper access disabled in both.
+
+### 🧑 Handoff 2 of 3 · One bundled verification session
+
+Leave Electron running. Give the user both bundle paths, the account and post visibility reminders, and these checks together. **Every production write belongs to the user**, including any repeat or fallback attempt.
+
+- [ ] 🧑 **Phase 2** — Sign in with Google in the first bundle. Quit only the native app, replace that bundle with the second build at the same path and verify Keychain session access without signing in again. If the certificate was declined, check persistence and `0600` permissions in file mode without displaying the contents. Check draft recovery across relaunch.
+- [ ] 🧑 **Phase 3** — With an authorized test account, share one doro **without a photo**. Use that submission to check acceptance of the client UUID against the live table. If explicitly rejected, report the result for the server-ID fallback. Never repeat an uncertain write without reconciliation.
+- [ ] 🧑 **Phase 3** — Share one doro **with a photo** to check the private upload and row insert. Refresh the feed and verify exactly one row per submission, original start time, photo in feed and detail view and leaderboard credit.
+- [ ] 🧑 **Phase 4** — Test notification permission, delivery and click routing in the signed bundle. Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial. Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
+
+### Done when
+
+The ported blocker decisions pass with fakes, the helper path has only been exercised through a fake runner, and notification and login-item behavior is verified in a bundle. Update the Phase 2 and 3 statuses from this session. Apply the memory rule to the full build, including the signed-in readings. **Stop and report before Phase 5 if either background median exceeds 60 MiB.**
+
+### Status
+
+Pending. Record commit, commands, fake-runner results, bundled checks, full scorecard readings, memory decision and verifier here.
+
+## Phase 5 · Verify the packaged app and switch
+
+- [ ] Run `swift test --package-path desktop/macos`, `swift build -c release --package-path desktop/macos` and `npm run desktop:native:build`. Verify the packaged signature, tomato icon and helper resources. Review handoff 2 evidence for session persistence, notification delivery and the memory decision. Run `npm test -- --run`, `npx tsc --noEmit`, `npx tsc -p electron --noEmit` and `npm run build` against the existing baseline while Electron remains supported.
+- [ ] Prepare the final bundle with system integrations initially disabled. Repeat the full scorecard for any changed release candidate before switching. Report remaining differences, comparable RAM savings where available and the rollback build.
+
+### 🧑 Handoff 3 of 3 · Switch, verify and accept or roll back
+
+- [ ] 🧑 **Prepare** — Finish or discard any pending Electron doro. Archive the working signed Electron app, record its settings, disable its login item, quit it and verify sites are unblocked.
+- [ ] 🧑 **Install** — Install the signed native bundle, confirm the account and enable the native shortcut and desired login item. Verify Show Doros opens the default browser. Check the current helper installation before enabling blocking.
+- [ ] 🧑 **Helper setup, only if needed** — Personally install or update the packaged helper using its setup instructions, then choose Check Again. This installation requires interactive administrator privileges. The agent must never perform it. Enable the native blocker only after Electron has quit.
+- [ ] 🧑 **Real session** — Run a real 25-minute doro with all windows closed. Pause, resume, sleep and wake. Check actual blocking and unblocking, notification delivery and menu responsiveness. Share a phone photo and verify the post on crush.quest. Report the result and accept the build or roll back.
+- [ ] 🧑 **Rollback if needed** — Resolve any pending native submission first. Disable the native login item, quit the native app and verify blocking is off. Restore the archived Electron build and its previous login setting. Recheck URL handling, login and the shortcut. Keep native drafts available to their owner.
+- [ ] 🧑 **After acceptance only** — Confirm the switch to native desktop defaults. On that confirmation, the agent updates the desktop script aliases and setup docs. Keep Electron retirement a separate change that preserves helper generation, scripts, assets and tests. Keep the original plans as history.
+
+### Done when
+
+The release checks and memory decision are recorded, the user confirms the real session, phone photo, blocking and switch, and the rollback build is identified. If rolled back, record **Rolled back** and the reason. Leave the desktop defaults unchanged in that case. No database migration or web deployment is planned.
+
+### Status
+
+Pending. Record commit, commands and baseline differences, final measurements, user acceptance or rollback, rollback build and verifier here.

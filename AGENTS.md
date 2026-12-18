@@ -232,6 +232,25 @@ desktop branches in components) **follows all the rules above**. It must be a no
 `npm run desktop:build` (packaged, ad-hoc signed `.app` in `release/`, which loads https://crush.quest).
 Set `DOROS_URL` to point the window at a different origin.
 
+### 12. desktop/macos (Swift)
+
+Follow [the native macOS plan](docs/NATIVE_MACOS_PLAN.md) from Phase 1. Keep timer and draft
+logic in `Sources/DorosCore/`, macOS UI in `Sources/DorosApp/`, and external adapters in
+`Sources/DorosServices/` under `desktop/macos/`. The React conventions apply to the web app.
+
+- Write tests first. Run `swift test --package-path desktop/macos` or `npm run desktop:native:test`.
+  Use fakes for network, Keychain and helper access. Unit tests must never use the real services.
+- Compile with `swift build -c release --package-path desktop/macos`. Use `npm run desktop:native:build`
+  to package and sign the app and `npm run desktop:native:dev` to open a signed bundle. Never use
+  `swift run` for the app. Phase 1 adds these scripts.
+- Keep Electron running and unchanged. Automated runs use isolated native data, a fake helper,
+  no global shortcut and no `doros://` registration. The only permitted sudo invocation for the
+  native app is `/usr/bin/sudo -n /Library/PrivilegedHelperTools/doros-block on|off|status`
+  with exactly one of the three actions. Only the user installs or updates the helper.
+- Mirror changes to `useCreatePomodoroMutation` in `src/hooks/useMutations.ts`,
+  `src/lib/imageValidation.ts` or `src/lib/storage.ts` in `desktop/macos/Sources/DorosServices/`.
+  Keep the shared insert and storage path fixture in sync and check it in Vitest and Swift tests.
+
 ---
 
 ## Quick Reference
