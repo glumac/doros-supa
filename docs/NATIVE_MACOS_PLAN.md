@@ -9,7 +9,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2` | Codex · 31 Swift tests, 49 Electron tests, 19.5 MiB simulated background |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574` | Codex · 34 Swift tests, 49 Electron tests, builds 3 and 4 pass menu checks |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -217,18 +217,24 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Both handoff builds come from the corrected source. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Builds 1 and 2 were superseded during handoff 2. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
 - `desktop/macos/scripts/scorecard.py` uses signed bundles, simulated accounts, synthetic HEIC input, fake posts and an isolated fake helper. Only the user runs `--signed-in` during handoff 2. It still uses isolated drafts and simulated submissions.
 
-Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --verification`. Both passed strict signature verification with authority `Doros Local Development` and identifier `com.doros.native`. The icon and all three helper scripts matched their sources byte for byte. The verification build differs in its signed bundle version.
+Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --verification`. The original builds passed strict signature verification with authority `Doros Local Development` and identifier `com.doros.native`. The icon and all three helper scripts matched their sources byte for byte. The verification build differs in its signed bundle version.
 
 | Build | Path | CDHash |
 | --- | --- | --- |
-| 1 | `release/native/Doros Native.app` | `9dfe374c275ae74286dd6fc022594ea76cd42f8d` |
-| 2 | `release/native/verification/Doros Native.app` | `02eb027a1c46f0681d99cba90cee9e0d099e6daf` |
+| 1 (superseded) | `release/native/Doros Native.app` | `9dfe374c275ae74286dd6fc022594ea76cd42f8d` |
+| 2 (superseded) | `release/native/verification/Doros Native.app` | `02eb027a1c46f0681d99cba90cee9e0d099e6daf` |
+| 3 | `release/native/Doros Native.app` | `e0170f2e142649f7b0e6caf9c971188a877b5f3a` |
+| 4 | `release/native/verification/Doros Native.app` | `5038c707408357a7ef997ae0d09879de0dce1b0f` |
+
+**Handoff 2 correction (`829e574`).** The user reported a single tomato and a Dock reopen that went to the browser. The native app had persisted a hidden status item on quit. It now restores visibility on launch, separates the measurement preference from the daily timer and keeps probes out of the Dock. A signed-out launch presents Google sign-in. Dock reopen shows native controls. The Doro menu and Dock context menu also provide access. Show Doros still opens the browser.
+
+Codex ran `npm run desktop:native:test` (34 passed), `desktop/macos/Tests/packaging.sh`, both signing commands above, and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on each replacement. On each of four isolated launches, the signed bundle verified the tomato window, image, sign-in form and menu actions and quit normally. Both signatures verified with the original identity and identifier. Repeat the scorecard before switching. The existing measurements refer to build 2.
 
 **Full build measurements.** Codex ran `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on build 2 without a debugger. Three independent launches per scenario used the same synthetic 17,523,987-byte HEIC. Values are physical footprint in MiB / CPU percent. Photo readings are maxima sampled at one-second intervals. Short conversions can peak between samples.
 
