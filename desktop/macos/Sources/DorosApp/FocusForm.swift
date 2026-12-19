@@ -43,7 +43,7 @@ struct SignInForm: View {
             } else {
                 Text(state == .failed || state == .offline
                      ? "Couldn’t connect to your account. Check your connection and try again."
-                     : "Sign in to start a 25-minute doro. You can find the timer in the menu bar or reopen it from the Dock.")
+                     : "After signing in, choose Start a Doro from the tomato in the menu bar or click Doros Native in the Dock.")
                 Button("Sign in with Google…", action: signIn)
                     .controlSize(.large).keyboardShortcut(.defaultAction)
             }

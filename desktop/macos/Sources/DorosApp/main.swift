@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var quitting = false
     private var readyToQuit = false
     private var routeAfterLogin: UUID?
-    private var reopenAfterLogin = false
+    private var dockReopenRequested = false
     private let controls: SystemControls
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var window: NSWindow?
@@ -89,10 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func reconnect() { updateAccount { await self.session.refresh() } }
-    @objc private func login() {
-        reopenAfterLogin = true
-        updateAccount { await self.session.signIn() }
-    }
+    @objc private func login() { updateAccount { await self.session.signIn() } }
     @objc private func logout() { updateAccount { await self.session.signOut() } }
     @objc private func restore() { NSWorkspace.shared.open(URL(string: "https://crush.quest/restore-account")!) }
 
@@ -119,10 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             desktopChanged()
             if let id = routeAfterLogin, timer.routes(id) {
                 showForm()
-            } else if (storage.mode == .standard || storage.checkMenu) && (owner == nil || reopenAfterLogin) {
+            } else if (storage.mode == .standard || storage.checkMenu) && (owner == nil || dockReopenRequested) {
                 presentForm(activate: !storage.checkMenu)
             }
-            reopenAfterLogin = false
+            dockReopenRequested = false
             routeAfterLogin = nil
             if storage.baseline != nil {
                 if storage.checkMenu || session.canShare { runBaseline() }
@@ -194,7 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !quitting, storage.baseline == nil else { return false }
-        if busy { reopenAfterLogin = true }
+        if busy { dockReopenRequested = true }
         else { showForm() }
         return false
     }
@@ -365,21 +362,32 @@ extension AppDelegate {
             try Data(line.utf8).write(to: marker, options: .atomic)
         }
         Task {
-            defer { NSApp.terminate(nil) }
+            // The login action schedules another account update. Check its result
+            // on the next pass through this isolated probe before quitting.
+            defer { if !storage.checkMenu || !busy { NSApp.terminate(nil) } }
             do {
                 if storage.checkMenu {
                     try await Task.sleep(for: .milliseconds(800))
-                    let loginAction = #selector(login)
                     guard item.isVisible, item.button?.window?.isVisible == true,
-                          item.button?.image != nil, window?.isVisible == true,
+                          item.button?.image != nil,
                           let menu = NSApp.mainMenu?.item(withTitle: "Doro")?.submenu,
                           let dock = applicationDockMenu(NSApp) else { throw PostError.invalid }
                     menuNeedsUpdate(menu)
-                    guard [menu, dock].allSatisfy({ $0.items.contains { $0.action == loginAction } })
+                    if session.state == .signedOut {
+                        let loginAction = #selector(login)
+                        guard window?.isVisible == true,
+                              [menu, dock].allSatisfy({ $0.items.contains { $0.action == loginAction } })
+                            else { throw PostError.invalid }
+                        login()
+                        return
+                    }
+                    guard session.canShare, owner != nil, window == nil, timer.draft == nil,
+                          let tray = item.menu else { throw PostError.account }
+                    menuNeedsUpdate(tray)
+                    let start = #selector(showForm)
+                    guard [tray, menu, dock].allSatisfy({ $0.item(withTitle: "Start a Doro…")?.action == start })
                         else { throw PostError.invalid }
-                    await session.signIn()
-                    guard session.canShare else { throw PostError.account }
-                    try record("menu-login-ok")
+                    try record("idle-after-login")
                     return
                 }
                 guard let owner else { throw PostError.account }

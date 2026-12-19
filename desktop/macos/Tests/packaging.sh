@@ -49,7 +49,7 @@ unset DOROS_SIGN_IDENTITY
 export VITE_SUPABASE_URL=https://test.supabase.co VITE_SUPABASE_ANON_KEY=sb_publishable_test
 desktop/macos/scripts/build.sh
 [[ -d "release/native/Doros Native.app" ]] || exit 1
-[[ "$(plutil -extract CFBundleVersion raw "release/native/Doros Native.app/Contents/Info.plist")" == 5 ]] || exit 1
+[[ "$(plutil -extract CFBundleVersion raw "release/native/Doros Native.app/Contents/Info.plist")" == 7 ]] || exit 1
 desktop/macos/scripts/dev.sh
 if FAIL_SIGNING=1 desktop/macos/scripts/dev.sh; then
     echo 'Expected missing signing identity to stop development launch' >&2
@@ -58,7 +58,7 @@ fi
 diff -u <(printf '%s\n' release debug debug) builds
 diff -u <(printf '%s\n' signing verified signing verified opened signing) calls
 desktop/macos/scripts/build.sh --verification
-[[ "$(plutil -extract CFBundleVersion raw 'release/native/verification/Doros Native.app/Contents/Info.plist')" == 6 ]] || exit 1
+[[ "$(plutil -extract CFBundleVersion raw 'release/native/verification/Doros Native.app/Contents/Info.plist')" == 8 ]] || exit 1
 if plutil -extract DorosCutover raw 'release/native/verification/Doros Native.app/Contents/Info.plist' >/dev/null; then
     exit 1
 fi

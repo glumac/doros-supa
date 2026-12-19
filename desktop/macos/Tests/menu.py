@@ -17,12 +17,12 @@ def check(app):
     folder.mkdir(mode=0o700)
     subprocess.run(["open", "-n", "-g", str(app), "--args", "--isolated", "--baseline",
                     token, "--check-menu"], check=True)
-    pid, _ = wait_for(folder, "menu-login-ok", 15)
+    pid, _ = wait_for(folder, "idle-after-login", 15)
     if not wait_for_exit(pid):
         raise RuntimeError("Menu test failed to quit")
-    (folder / "menu-login-ok").unlink()
+    (folder / "idle-after-login").unlink()
     folder.rmdir()
-    print("Tomato, sign-in window, menus and simulated background sign-in verified. Probe exited.")
+    print("Simulated login closed the sign-in window and left Start a Doro available in all menus. Probe exited.")
 
 
 if __name__ == "__main__":

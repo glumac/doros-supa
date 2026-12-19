@@ -33,9 +33,9 @@ for resource in "$native/.build/$configuration"/*.bundle; do
     if [[ -d "$resource" ]]; then cp -R "$resource" "$contents/Resources/"; fi
 done
 if [[ "${1:-}" == --verification ]]; then
-    plutil -replace CFBundleVersion -string 6 "$contents/Info.plist"
+    plutil -replace CFBundleVersion -string 8 "$contents/Info.plist"
 elif [[ "${1:-}" == --installed ]]; then
-    plutil -replace CFBundleVersion -string 7 "$contents/Info.plist"
+    plutil -replace CFBundleVersion -string 9 "$contents/Info.plist"
     plutil -insert DorosCutover -string enabled "$contents/Info.plist"
 fi
 plutil -lint "$contents/Info.plist"
