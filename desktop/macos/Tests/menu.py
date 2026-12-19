@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from baseline import wait_for, wait_for_exit
+from baseline import verify_bundle, wait_for, wait_for_exit
 
 
 def check(app):
@@ -27,6 +27,6 @@ def check(app):
 
 if __name__ == "__main__":
     bundle = Path(sys.argv[1])
-    subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
+    verify_bundle(bundle)
     for _ in range(2):
         check(bundle)

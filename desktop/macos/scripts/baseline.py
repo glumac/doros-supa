@@ -1,6 +1,24 @@
 """Read timing markers from a native process and check for its exit."""
 import os
+import plistlib
+import subprocess
 import time
+
+
+def verify_bundle(app):
+    """Older builds can ignore probe arguments and launch a regular app."""
+    try:
+        with (app / "Contents/Info.plist").open("rb") as file:
+            info = plistlib.load(file)
+    except (OSError, plistlib.InvalidFileException) as error:
+        raise SystemExit(f"Cannot read the native bundle at {app}: {error}") from error
+    if (not isinstance(info, dict) or info.get("CFBundleIdentifier") != "com.doros.native"
+            or info.get("CFBundleExecutable") != "DorosNative"):
+        raise SystemExit("Choose Doros Native.app for this test.")
+    version = str(info.get("CFBundleVersion", ""))
+    if not version.isdecimal() or int(version) < 3:
+        raise SystemExit("This copy predates the menu fix. Use Doros Native build 3 or later.")
+    subprocess.run(["codesign", "--verify", "--strict", "--verbose=2", app], check=True)
 
 
 def wait_for(directory, stage, timeout):

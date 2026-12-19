@@ -11,7 +11,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from baseline import wait_for, wait_for_exit
+from baseline import verify_bundle, wait_for, wait_for_exit
 from sample import measure, report
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not HEIC.exists():
         sys.exit("Run npm run desktop:native:test to create the synthetic HEIC.")
-    subprocess.run(["codesign", "--verify", "--strict", "--verbose=2", args.app], check=True)
+    verify_bundle(args.app)
     groups = [False, True] if not args.only else [args.only == "photo"]
     with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = [pool.submit(run, args.app, args.signed_in, i, photo) for photo in groups for i in range(3)]
