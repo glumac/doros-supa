@@ -28,18 +28,18 @@ final class SystemControls: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func requestPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { @Sendable _, _ in }
     }
 
     func notify(_ id: UUID) {
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
+        UNUserNotificationCenter.current().getNotificationSettings { @Sendable settings in
             guard settings.authorizationStatus == .authorized else { return }
             let content = UNMutableNotificationContent()
             content.title = "Doro done 🍅"
             content.body = "Your draft is ready to log."
             content.sound = .default
-            center.add(UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil), withCompletionHandler: nil)
+            let request = UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
         }
     }
 

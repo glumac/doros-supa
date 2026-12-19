@@ -377,7 +377,9 @@ extension AppDelegate {
                     menuNeedsUpdate(menu)
                     guard [menu, dock].allSatisfy({ $0.items.contains { $0.action == loginAction } })
                         else { throw PostError.invalid }
-                    try record("menu-ok")
+                    await session.signIn()
+                    guard session.canShare else { throw PostError.account }
+                    try record("menu-login-ok")
                     return
                 }
                 guard let owner else { throw PostError.account }

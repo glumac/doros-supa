@@ -17,12 +17,12 @@ def check(app):
     folder.mkdir(mode=0o700)
     subprocess.run(["open", "-n", "-g", str(app), "--args", "--isolated", "--baseline",
                     token, "--check-menu"], check=True)
-    pid, _ = wait_for(folder, "menu-ok", 15)
+    pid, _ = wait_for(folder, "menu-login-ok", 15)
     if not wait_for_exit(pid):
         raise RuntimeError("Menu test failed to quit")
-    (folder / "menu-ok").unlink()
+    (folder / "menu-login-ok").unlink()
     folder.rmdir()
-    print("Visible tomato, sign-in window, Dock and Doro menus verified. Probe exited.")
+    print("Tomato, sign-in window, menus and simulated background sign-in verified. Probe exited.")
 
 
 if __name__ == "__main__":

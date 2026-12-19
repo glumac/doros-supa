@@ -5,6 +5,30 @@ import DorosCore
 
 package enum OAuthCallback {
     static let url = URL(string: "doros://auth-callback")!
+
+    // AuthenticationServices can deliver the result on Safari's XPC queue.
+    // Only the sendable stream continuation crosses that boundary. Consuming
+    // one buffered result also tolerates a late callback after a failed start.
+    @MainActor
+    package static func receive(
+        start: (@escaping @Sendable (URL?, Error?) -> Void) -> Bool
+    ) async throws -> URL {
+        let (results, sink) = AsyncStream.makeStream(
+            of: (URL?, Error?).self, bufferingPolicy: .bufferingOldest(1))
+        defer { sink.finish() }
+        let started = start { @Sendable url, error in
+            sink.yield((url, error))
+        }
+        guard started else { throw AccountFailure.invalidCallback }
+        var iterator = results.makeAsyncIterator()
+        guard let (result, error) = await iterator.next() else { throw AccountFailure.cancelled }
+        if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+            throw AccountFailure.cancelled
+        }
+        guard error == nil, let result, accepts(result) else { throw AccountFailure.invalidCallback }
+        return result
+    }
+
     package static func accepts(_ url: URL) -> Bool {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme == self.url.scheme, components.host == self.url.host,
@@ -24,19 +48,12 @@ private final class BrowserSignIn: NSObject, ASWebAuthenticationPresentationCont
 
     func authenticate(_ url: URL) async throws -> URL {
         defer { session = nil }
-        return try await withCheckedThrowingContinuation { continuation in
-            let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: "doros") { result, error in
-                if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
-                    continuation.resume(throwing: AccountFailure.cancelled)
-                } else if let result, OAuthCallback.accepts(result) {
-                    continuation.resume(returning: result)
-                } else {
-                    continuation.resume(throwing: AccountFailure.invalidCallback)
-                }
-            }
+        return try await OAuthCallback.receive { completion in
+            let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: OAuthCallback.url.scheme,
+                                                     completionHandler: completion)
             session = browser
             browser.presentationContextProvider = self
-            if !browser.start() { continuation.resume(throwing: AccountFailure.invalidCallback) }
+            return browser.start()
         }
     }
 }
@@ -101,6 +118,13 @@ package final class SimulatedClient: AccountClient {
     package init(signedIn: Bool = true) { self.signedIn = signedIn }
     package var cached: Account? { signedIn ? user : nil }
     package func authenticate() async throws -> Account {
+        // Exercise the same callback boundary in isolated, signed app tests.
+        _ = try await OAuthCallback.receive { completion in
+            DispatchQueue.global().async {
+                completion(OAuthCallback.url.appending(queryItems: [.init(name: "code", value: "synthetic")]), nil)
+            }
+            return true
+        }
         signedIn = true
         return user
     }

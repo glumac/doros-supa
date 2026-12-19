@@ -16,8 +16,8 @@ def verify_bundle(app):
             or info.get("CFBundleExecutable") != "DorosNative"):
         raise SystemExit("Choose Doros Native.app for this test.")
     version = str(info.get("CFBundleVersion", ""))
-    if not version.isdecimal() or int(version) < 3:
-        raise SystemExit("This copy predates the menu fix. Use Doros Native build 3 or later.")
+    if not version.isdecimal() or int(version) < 5:
+        raise SystemExit("This copy predates the sign-in fix. Use Doros Native build 5 or later.")
     subprocess.run(["codesign", "--verify", "--strict", "--verbose=2", app], check=True)
 
 

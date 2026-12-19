@@ -184,7 +184,7 @@ struct LogForm: View {
         .task { await editor.preview() }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard !editor.locked, let item = providers.first else { return false }
-            _ = item.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+            _ = item.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { @Sendable [editor] data, _ in
                 guard let data, let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL else { return }
                 Task { @MainActor in await editor.prepare(.file(url)) }
             }
