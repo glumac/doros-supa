@@ -7,9 +7,9 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
+| 2. Sign-in and drafts | Awaiting user | `dc7e1ef`, `0c9d884` | Codex · 39 Swift tests passed in debug and release, including 5 browser callback tests. Google retry pending |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8` | Codex · 34 Swift tests, 49 Electron tests, build 4 at 19.9 MiB simulated background |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884` | Codex · 4 isolated launches passed on builds 5 and 6. Last simulated background measurement was 19.9 MiB on build 4 |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -148,6 +148,10 @@ Relaunch during focus, while paused or after completion restores the correct tas
 - `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
 - Release compilation with the wrapper flags passed. Real Google sign-in, Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
 
+**Sign-in crash during handoff 2 (`0c9d884`).** The user completed the browser step in build 3. The crash report showed a Swift executor assertion in `BrowserSignIn.authenticate` on the SafariLaunchAgent background queue. The app stopped before it could process the result. Builds 3 and 4 shared this code. The browser now delivers one result through a sendable closure and the main actor validates it. A late callback after a failed launch cannot complete sign-in.
+
+Codex ran `npm run desktop:native:test` and `npm run desktop:native:test -- -c release`. Each passed 39 of 39 tests, including background success, cancellation, error and wrong-host handling, failed start and duplicate delivery. Signed bundle checks used a simulated account. Live sign-in and session persistence still require the user's retry with builds 5 and 6.
+
 ## Phase 3 · Share a doro with an optional photo
 
 Use [CreateDoro.tsx](../src/components/CreateDoro.tsx), [imageValidation.ts](../src/lib/imageValidation.ts) and [storage.ts](../src/lib/storage.ts) as the compatibility references. The native form previews locally and defers upload until **Share** so replacing a photo before sharing creates no remote files.
@@ -217,7 +221,7 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Builds 1 and 2 were superseded during handoff 2. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Use build 5 for Google sign-in and replace it with build 6 at the same path for the persistence check. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
@@ -229,12 +233,16 @@ Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --v
 | --- | --- | --- |
 | 1 (superseded) | `release/native/Doros Native.app` | `9dfe374c275ae74286dd6fc022594ea76cd42f8d` |
 | 2 (superseded) | `release/native/verification/Doros Native.app` | `02eb027a1c46f0681d99cba90cee9e0d099e6daf` |
-| 3 | `release/native/Doros Native.app` | `e0170f2e142649f7b0e6caf9c971188a877b5f3a` |
-| 4 | `release/native/verification/Doros Native.app` | `5038c707408357a7ef997ae0d09879de0dce1b0f` |
+| 3 (superseded) | `release/native/Doros Native.app` | `e0170f2e142649f7b0e6caf9c971188a877b5f3a` |
+| 4 (superseded) | `release/native/verification/Doros Native.app` | `5038c707408357a7ef997ae0d09879de0dce1b0f` |
+| 5 | `release/native/Doros Native.app` | `d5b58dd5d085e055763d520a39d7446d3645be0c` |
+| 6 | `release/native/verification/Doros Native.app` | `85b95a2a5f809e53b5df0cd1c339d8ccfaefd7fd` |
+
+**Replacement builds after the sign-in crash (`0c9d884`).** Codex ran both signing commands above and verified both signatures with `codesign --verify --strict --verbose=2` under the original identifier and authority. The packaging test and all six Python tests passed. Test launchers now reject builds before 5. On both builds, `python3 -B desktop/macos/Tests/menu.py "<bundle>"` verified the tomato, sign-in window and menus, then simulated a background sign-in through the updated callback. All four isolated launches exited normally. The notification and file-drop callbacks also accept background delivery. Real OS checks and a new memory scorecard remain pending.
 
 **Handoff 2 correction (`829e574`).** The user reported a single tomato and a Dock reopen that went to the browser. The native app had persisted a hidden status item on quit. It now restores visibility on launch, separates the measurement preference from the daily timer and keeps probes out of the Dock. A signed-out launch presents Google sign-in. Dock reopen shows native controls. The Doro menu and Dock context menu also provide access. Show Doros still opens the browser.
 
-Codex ran `npm run desktop:native:test` (34 passed), `desktop/macos/Tests/packaging.sh`, both signing commands above, and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on each replacement. On each of four isolated launches, the signed bundle verified the tomato window, image, sign-in form and menu actions and quit normally. Both signatures verified with the original identity and identifier. Use build 3 first and replace it with build 4 at the same path for the persistence check. Repeat the scorecard on any changed release candidate before switching.
+Codex ran `npm run desktop:native:test` (34 passed), `desktop/macos/Tests/packaging.sh`, both signing commands above, and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on builds 3 and 4. On each of four isolated launches, the signed bundle verified the tomato window, image, sign-in form and menu actions and quit normally. Both signatures verified with the original identity and identifier. These earlier checks stopped at the sign-in form. Repeat the scorecard on any changed release candidate before switching.
 
 **Build 4 measurements.** Codex repeated `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on the signed release from `829e574` without a debugger. The input was the same synthetic 17,523,987-byte HEIC. Each pair is physical footprint in MiB / CPU percent. Photo maxima use one-second sampling, which can miss shorter spikes. All six isolated processes ran in accessory mode and exited normally.
 
