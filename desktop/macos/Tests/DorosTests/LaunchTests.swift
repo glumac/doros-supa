@@ -3,6 +3,13 @@ import Testing
 import DorosCore
 import DorosServices
 
+@Test func integrationsRequireBothInstalledBundleAndRegularLaunch() {
+    #expect(!LaunchMode.standard.permitsIntegrations(cutover: nil))
+    #expect(!LaunchMode.standard.permitsIntegrations(cutover: "disabled"))
+    #expect(LaunchMode.standard.permitsIntegrations(cutover: "enabled"))
+    #expect(!LaunchMode.isolated.permitsIntegrations(cutover: "enabled"))
+}
+
 @Test func developmentLaunchUsesFreshTemporaryData() throws {
     let first = try AppStorage(arguments: ["DorosNative", "--isolated"])
     let second = try AppStorage(arguments: ["DorosNative", "--isolated"])

@@ -17,7 +17,7 @@ final class SystemControls: NSObject, UNUserNotificationCenterDelegate {
     let blocking: Blocking?
 
     init(mode: LaunchMode) {
-        installed = mode == .standard && Bundle.main.object(forInfoDictionaryKey: "DorosCutover") as? String == "enabled"
+        installed = mode.permitsIntegrations(cutover: Bundle.main.object(forInfoDictionaryKey: "DorosCutover") as? String)
         if installed { Preferences.cutover() }
         blocking = installed || mode == .isolated ? Blocking(simulated: mode == .isolated) : nil
         super.init()

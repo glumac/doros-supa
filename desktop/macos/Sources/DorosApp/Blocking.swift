@@ -5,7 +5,7 @@ import DorosServices
 @MainActor
 final class Blocking: NSObject {
     private let helper: SiteHelper
-    private var rule = BlockRule()
+    private var rule: BlockRule
     private var enabled = false
     private var ready = false
     private var outdated = false
@@ -20,11 +20,9 @@ final class Blocking: NSObject {
     init(simulated: Bool) {
         self.simulated = simulated
         helper = simulated ? .simulated() : .installedHelper()
+        rule = BlockRule(preference: simulated || (UserDefaults.standard.object(forKey: "blockDuringFocus") as? Bool ?? true))
+        enabled = simulated || UserDefaults.standard.bool(forKey: "blockingEnabled")
         super.init()
-        if !simulated {
-            rule.setPreference(UserDefaults.standard.object(forKey: "blockDuringFocus") as? Bool ?? true)
-            enabled = UserDefaults.standard.bool(forKey: "blockingEnabled")
-        } else { enabled = true }
         if enabled { check() }
     }
 

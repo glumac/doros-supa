@@ -5,11 +5,15 @@ package struct BlockRule {
     private var force = false
     private var session: UUID?
     private var skipped: UUID?
-    package private(set) var preference = true
-    package private(set) var delay = 0
+    private static let startupDelay = 15
+    package private(set) var preference: Bool
+    // The helper can finish its status check before the account loads its timer.
+    package private(set) var delay = Self.startupDelay
     package var wanted: Bool { force || (preference && running && skipped != session) }
 
-    package init() {}
+    package init(preference: Bool = true) {
+        self.preference = preference
+    }
 
     package mutating func update(_ draft: Draft?, now: Date, startup: Bool = false) {
         switch draft?.phase {
@@ -24,7 +28,7 @@ package struct BlockRule {
             session = nil
         }
         if skipped != session { skipped = nil }
-        delay = wanted ? 0 : (startup ? 15 : 3)
+        delay = wanted ? 0 : (startup ? Self.startupDelay : 3)
     }
 
     package mutating func manual(_ on: Bool) {

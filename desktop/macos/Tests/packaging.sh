@@ -62,3 +62,15 @@ desktop/macos/scripts/build.sh --verification
 if plutil -extract DorosCutover raw 'release/native/verification/Doros Native.app/Contents/Info.plist' >/dev/null; then
     exit 1
 fi
+desktop/macos/scripts/build.sh --installed
+contents="release/native/installed/Doros Native.app/Contents"
+[[ "$(plutil -extract CFBundleVersion raw "$contents/Info.plist")" == 9 ]]
+[[ "$(plutil -extract DorosCutover raw "$contents/Info.plist")" == enabled ]]
+[[ "$(plutil -extract CFBundleIdentifier raw "$contents/Info.plist")" == com.doros.native ]]
+for source in electron/helper/*.sh; do
+    cmp "$source" "$contents/Resources/helper/$(basename "$source")"
+done
+for icon in icon.icns trayTomato.png trayTomato@2x.png; do
+    cmp "electron/assets/$icon" "$contents/Resources/$icon"
+done
+[[ "$(grep -c '^opened$' calls)" == 1 ]]

@@ -7,6 +7,21 @@ struct DesktopTests {
     let now = Date()
     let owner = UUID()
 
+    @Test func helperCanReportABlockBeforeAccountRestoration() {
+        for preference in [true, false] {
+            var rule = BlockRule(preference: preference)
+            #expect(rule.delay == 15)
+            #expect(!rule.wanted)
+            var timer = FocusTimer()
+            timer.apply(.start("Restore focus"), at: now, owner: owner)
+            rule.update(timer.draft, now: now, startup: true)
+            #expect(rule.wanted == preference)
+            #expect(rule.delay == (preference ? 0 : 15))
+            rule.setPreference(false)
+            #expect(rule.delay == 0)
+        }
+    }
+
     @Test func blocking() {
         var rule = BlockRule()
         var timer = FocusTimer()
