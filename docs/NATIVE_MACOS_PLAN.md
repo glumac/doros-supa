@@ -7,7 +7,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Awaiting persistence check | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5. Codex verified idle behavior on builds 7 and 8 |
+| 2. Sign-in and drafts | Awaiting draft recovery check | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5 and session persistence on build 8. Codex verified idle behavior on builds 7 and 8 |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
 | 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | Codex · 4 isolated release launches passed on builds 7 and 8. Last simulated background measurement was 19.9 MiB on build 4 |
 | 5. Verification and switch | Pending | — | — |
@@ -146,7 +146,7 @@ Relaunch during focus, while paused or after completion restores the correct tas
 **Awaiting user at handoff 2.** Codex verified `dc7e1ef` with the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
 - `npm run desktop:native:test` passed 13 of 13 tests including simulated sign-in cancellation, invalid callbacks, offline and expired sessions, renewal, deleted profile, sign-out, account isolation, atomic recovery after edits, pause, expiry and explicit discard.
 - `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
-- Release compilation with the wrapper flags passed. Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
+- Release compilation with the wrapper flags passed. Codex verified that builds 5 and 8 ran in turn from `/Applications/Doros Native.app`. The user reported staying signed in after the replacement. Recovery of a signed-in draft across relaunch still needs user verification.
 
 **Sign-in crash during handoff 2 (`0c9d884`).** The user completed the browser step in build 3. The crash report showed a Swift executor assertion in `BrowserSignIn.authenticate` on the SafariLaunchAgent background queue. The app stopped before it could process the result. Builds 3 and 4 shared this code. The browser now delivers one result through a sendable closure and the main actor validates it. A late callback after a failed launch cannot complete sign-in.
 
@@ -213,7 +213,8 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 Leave Electron running. Give the user both bundle paths, the account and post visibility reminders, and these checks together. **Every production write belongs to the user**, including any repeat or fallback attempt.
 
 - [x] 🧑 **Phase 2** — Sign in with Google in the first bundle. The user confirmed success on build 5.
-- [ ] 🧑 **Phase 2** — Quit only the native app, replace build 5 with build 8 at the same path and verify Keychain session access without signing in again. Check draft recovery across relaunch.
+- [x] 🧑 **Phase 2** — Verify Keychain session access without signing in again after replacing build 5 with build 8 at the same path.
+- [ ] 🧑 **Phase 2** — Check that the task and remaining time survive quitting and reopening Doros Native while paused.
 - [ ] 🧑 **Phase 3** — With an authorized test account, share one doro **without a photo**. Use that submission to check acceptance of the client UUID against the live table. If explicitly rejected, report the result for the server-ID fallback. Never repeat an uncertain write without reconciliation.
 - [ ] 🧑 **Phase 3** — Share one doro **with a photo** to check the private upload and row insert. Refresh the feed and verify exactly one row per submission, original start time, photo in feed and detail view and leaderboard credit.
 - [ ] 🧑 **Phase 4** — Test notification permission, delivery and click routing in the signed bundle. Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial. Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
@@ -224,7 +225,7 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user's build 5 session can be checked directly in build 8. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user's session persisted from build 5 to build 8. Draft recovery, signed-in memory, live submissions and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
