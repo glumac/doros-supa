@@ -7,9 +7,9 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Awaiting user | `dc7e1ef`, `0c9d884` | Codex · 39 Swift tests passed in debug and release, including 5 browser callback tests. Google retry pending |
+| 2. Sign-in and drafts | Awaiting persistence check | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5. Codex verified idle behavior on builds 7 and 8 |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884` | Codex · 4 isolated launches passed on builds 5 and 6. Last simulated background measurement was 19.9 MiB on build 4 |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | Codex · 4 isolated release launches passed on builds 7 and 8. Last simulated background measurement was 19.9 MiB on build 4 |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -32,7 +32,7 @@ Write failing tests before each behavior. Commit each phase separately. Update t
 
 | Moment | Native behavior |
 | --- | --- |
-| First launch | Sign in with Google through the system authentication session. Show which account will share the doro. |
+| First launch | Sign in with Google through the system authentication session. Close the sign-in window and show the account in the tomato menu. Wait for the user to open a doro. |
 | Idle | Click the red tomato, choose **Start a Doro…**, type a task and press Return to start 25 minutes. |
 | Focusing | Show minutes inside the tomato, then seconds in the last minute. Offer Pause, Resume, Cancel and the existing site blocking controls. Closing the window leaves the timer running. |
 | Finished | Unblock sites according to the current override. Show a green check until the doro is shared or discarded. When the app is in the background, send one notification. Clicking it or **Log Doro…** opens the same draft. |
@@ -146,11 +146,13 @@ Relaunch during focus, while paused or after completion restores the correct tas
 **Awaiting user at handoff 2.** Codex verified `dc7e1ef` with the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
 - `npm run desktop:native:test` passed 13 of 13 tests including simulated sign-in cancellation, invalid callbacks, offline and expired sessions, renewal, deleted profile, sign-out, account isolation, atomic recovery after edits, pause, expiry and explicit discard.
 - `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
-- Release compilation with the wrapper flags passed. Real Google sign-in, Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
+- Release compilation with the wrapper flags passed. Keychain persistence across signed rebuilds and recovery of the signed-in draft are unverified.
 
 **Sign-in crash during handoff 2 (`0c9d884`).** The user completed the browser step in build 3. The crash report showed a Swift executor assertion in `BrowserSignIn.authenticate` on the SafariLaunchAgent background queue. The app stopped before it could process the result. Builds 3 and 4 shared this code. The browser now delivers one result through a sendable closure and the main actor validates it. A late callback after a failed launch cannot complete sign-in.
 
-Codex ran `npm run desktop:native:test` and `npm run desktop:native:test -- -c release`. Each passed 39 of 39 tests, including background success, cancellation, error and wrong-host handling, failed start and duplicate delivery. Signed bundle checks used a simulated account. Live sign-in and session persistence still require the user's retry with builds 5 and 6.
+Codex ran `npm run desktop:native:test` and `npm run desktop:native:test -- -c release`. Each passed 39 of 39 tests, including background success, cancellation, error and wrong-host handling, failed start and duplicate delivery. Signed bundle checks used a simulated account.
+
+**Successful sign-in and idle behavior (`6184210`).** The user confirmed Google sign-in on build 5 and reported that the Start a Doro form opened immediately. The sign-in action now closes its window without requesting a new form. An explicit Dock reopen or a matching notification can still open the relevant controls. The isolated menu test now uses the app's sign-in action. It failed before the change and passed twice on the corrected debug bundle.
 
 ## Phase 3 · Share a doro with an optional photo
 
@@ -210,7 +212,8 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 
 Leave Electron running. Give the user both bundle paths, the account and post visibility reminders, and these checks together. **Every production write belongs to the user**, including any repeat or fallback attempt.
 
-- [ ] 🧑 **Phase 2** — Sign in with Google in the first bundle. Quit only the native app, replace that bundle with the second build at the same path and verify Keychain session access without signing in again. If the certificate was declined, check persistence and `0600` permissions in file mode without displaying the contents. Check draft recovery across relaunch.
+- [x] 🧑 **Phase 2** — Sign in with Google in the first bundle. The user confirmed success on build 5.
+- [ ] 🧑 **Phase 2** — Quit only the native app, replace build 5 with build 8 at the same path and verify Keychain session access without signing in again. Check draft recovery across relaunch.
 - [ ] 🧑 **Phase 3** — With an authorized test account, share one doro **without a photo**. Use that submission to check acceptance of the client UUID against the live table. If explicitly rejected, report the result for the server-ID fallback. Never repeat an uncertain write without reconciliation.
 - [ ] 🧑 **Phase 3** — Share one doro **with a photo** to check the private upload and row insert. Refresh the feed and verify exactly one row per submission, original start time, photo in feed and detail view and leaderboard credit.
 - [ ] 🧑 **Phase 4** — Test notification permission, delivery and click routing in the signed bundle. Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial. Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
@@ -221,7 +224,7 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. Use build 5 for Google sign-in and replace it with build 6 at the same path for the persistence check. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user's build 5 session can be checked directly in build 8. Signed-in memory, Keychain persistence, live submissions and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
@@ -235,8 +238,12 @@ Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --v
 | 2 (superseded) | `release/native/verification/Doros Native.app` | `02eb027a1c46f0681d99cba90cee9e0d099e6daf` |
 | 3 (superseded) | `release/native/Doros Native.app` | `e0170f2e142649f7b0e6caf9c971188a877b5f3a` |
 | 4 (superseded) | `release/native/verification/Doros Native.app` | `5038c707408357a7ef997ae0d09879de0dce1b0f` |
-| 5 | `release/native/Doros Native.app` | `d5b58dd5d085e055763d520a39d7446d3645be0c` |
-| 6 | `release/native/verification/Doros Native.app` | `85b95a2a5f809e53b5df0cd1c339d8ccfaefd7fd` |
+| 5 (superseded) | `release/native/Doros Native.app` | `d5b58dd5d085e055763d520a39d7446d3645be0c` |
+| 6 (superseded) | `release/native/verification/Doros Native.app` | `85b95a2a5f809e53b5df0cd1c339d8ccfaefd7fd` |
+| 7 | `release/native/Doros Native.app` | `9cfb02b62102be428e2af7221f3a7eb16ef07bb3` |
+| 8 | `release/native/verification/Doros Native.app` | `b42db9656c58d6721e0bfcddb2787d3fd87b2c81` |
+
+**Idle after sign-in (`6184210`).** Codex ran `npm run desktop:native:test` (39 passed), the packaging test, Python test discovery (6 passed), both signing commands and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on builds 7 and 8. Both signatures verified under the original identity. All four isolated release launches returned from simulated login with no open window or draft and Start a Doro available in the tomato, Doro and Dock menus. The probes exited normally. The replacement builds have no new memory readings yet.
 
 **Replacement builds after the sign-in crash (`0c9d884`).** Codex ran both signing commands above and verified both signatures with `codesign --verify --strict --verbose=2` under the original identifier and authority. The packaging test and all six Python tests passed. Test launchers now reject builds before 5. On both builds, `python3 -B desktop/macos/Tests/menu.py "<bundle>"` verified the tomato, sign-in window and menus, then simulated a background sign-in through the updated callback. All four isolated launches exited normally. The notification and file-drop callbacks also accept background delivery. Real OS checks and a new memory scorecard remain pending.
 
