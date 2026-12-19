@@ -8,8 +8,8 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Passed | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5, session persistence and paused draft recovery on build 8 |
-| 3. Photo submission | Awaiting user | `9bbe416` | User confirmed the photo in the feed and detail view. Text-only submission, post counts, start times and leaderboard credit pending |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | User confirmed notification delivery and click-through on build 8. Last simulated background measurement was 19.9 MiB on build 4 |
+| 3. Photo submission | Awaiting feed details | `9bbe416` | User confirmed text-only posts, photo display and leaderboard credit. Post counts and start times remain unconfirmed |
+| 4. Desktop features and memory decision | Awaiting signed-in scorecard | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | User confirmed notifications and waived the login item check. Codex measured 46.6 MiB once on the running build 8. Controlled medians pending |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -197,7 +197,7 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 **Awaiting user at handoff 2.** Codex verified `9bbe416` with `npm run desktop:native:test` (23 passed) and `npm test -- --run src/hooks/__tests__/nativeContract.test.tsx` (1 passed). Both read the same fixture. The fixture caught a missing UTC suffix during development. `npx tsc --noEmit` reports 175 errors identical to the output of an isolated archive of `28dad1f`.
 - Synthetic 4032 × 3024 HEIC went from 17,523,987 to 2,811,879 bytes, PNG from 33,972,686 to 3,915,956. A padded 5,242,880-byte PNG stayed unchanged. One byte over became 52,445 bytes. Image I/O tests also covered orientation, animation, failed encodes, corruption, dropped or picked files, bitmap conversions, paste routing, replacement, removal and reopening after source deletion. Finder and keyboard interaction need manual confirmation.
 - Fakes covered missing or mismatched sessions, double submission, interrupted upload, same-path 409, lost insert response, 23505 owner checks and lookup before server-generated ID retries. Codex made no live posts, uploads or cleanup attempts.
-- The user confirmed image upload on build 8 and verified that the photo appeared in both the feed and the doro detail view on crush.quest. The next planned submission is text-only. Use these two posts to check counts, original start times and leaderboard credit.
+- The user confirmed image upload on build 8, photo display in the feed and detail view, successful text-only submissions and leaderboard credit. No client UUID rejection was reported. The server's chosen ID was not independently inspected. Check counts and original start times on existing posts without submitting more.
 
 ## Phase 4 · Restore the desktop conveniences
 
@@ -216,12 +216,13 @@ Leave Electron running. Give the user both bundle paths, the account and post vi
 - [x] 🧑 **Phase 2** — Sign in with Google in the first bundle. The user confirmed success on build 5.
 - [x] 🧑 **Phase 2** — Verify Keychain session access without signing in again after replacing build 5 with build 8 at the same path.
 - [x] 🧑 **Phase 2** — Check that the task and remaining time survive quitting and reopening Doros Native while paused.
-- [ ] 🧑 **Phase 3** — With an authorized test account, share one doro **without a photo**. Use that submission to check acceptance of the client UUID against the live table. If explicitly rejected, report the result for the server-ID fallback. Never repeat an uncertain write without reconciliation.
+- [x] 🧑 **Phase 3** — Share a doro **without a photo**. The user reported multiple successful submissions and no explicit UUID rejection.
 - [x] 🧑 **Phase 3** — Verify native image upload with a photo.
 - [x] 🧑 **Phase 3** — Verify the uploaded photo appears in the feed and detail view.
-- [ ] 🧑 **Phase 3** — Refresh the feed and verify exactly one row per submission, original start times and leaderboard credit.
+- [x] 🧑 **Phase 3** — Verify leaderboard credit.
+- [ ] 🧑 **Phase 3** — Verify one feed entry per submission and original start times.
 - [x] 🧑 **Phase 4** — Verify notification permission and delivery when the timer finishes. Click the notification to confirm it opens the matching submission form.
-- [ ] 🧑 **Phase 4** — Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial.
+- 🧑 **Phase 4 · Waived by user** — Launch at Login is assumed to work. Registration and OS state were not verified. Leave Electron's login item alone.
 - [ ] 🧑 **Phase 4** — Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
 
 ### Done when
@@ -230,7 +231,9 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. After enabling notifications for Doros Native in macOS, the user confirmed that build 8 delivered the timer completion notification and clicking it opened the submission form. The login item, signed-in memory and remaining Phase 3 checks are pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. After enabling notifications for Doros Native in macOS, the user confirmed that build 8 delivered the timer completion notification and clicking it opened the submission form. The user waived the login item check. No login settings were changed by Codex.
+
+**Build 8 signed-in snapshot.** Codex ran `python3 -B desktop/macos/scripts/sample.py <native-pid>` once on the already-running app. Physical footprint was 46.6 MiB at 0.0% CPU. This was 16.6 MiB above target under uncontrolled conditions. The app's timer state and time since window or photo use were unknown. The three-run idle and hidden-focus medians still determine the memory decision.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
