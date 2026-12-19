@@ -2,6 +2,16 @@
 
 Build the daily focus workflow in Swift and keep the React site for browsing. A signed-in user can start a doro, close every window, finish, attach a photo and share it without opening a browser. The app uses no embedded web view, Electron, Bun or JavaScript runtime.
 
+### Resume here · Claude handoff · 2026-12-19
+
+Read `AGENTS.md` and this plan. Continue on local branch `native-macos` based on `desktop-app` at `28dad1f`. The user chose Swift and ruled out Electrobun. Nothing has been pushed. Phase 5 code is in `9ae5f8e`, with verification results in `f46d590`.
+
+**Paused at handoff 3 of 3.** The user already received the switch checklist below. Resume with their report on the switch or help with the specific step they are on. Build 8 was the last confirmed installed version. Signed build 9 is ready locally at `release/native/installed/Doros Native.app` in ignored build output. The user has not confirmed installing it, enabling the blocker, testing a real session or accepting the switch. The verified Electron rollback app is `/Applications/Doros.app`.
+
+- The user chose to move on with partial signed-in memory results and waived Launch at Login verification. Do not ask again for missing readings. The Phase 5 Status section records the full simulated scorecard, existing web failures and signatures. No repeat build or benchmark is needed for the unchanged candidate.
+- Leave installation, Electron shutdown and settings, real helper checks, helper setup and live submissions to the user. Never modify production Supabase, hosts or sudoers. Use isolated fakes for automation. Keep the website and Electron intact. Do not push without a request.
+- After explicit acceptance, record the outcome here and update the desktop script aliases and setup docs in a separate local commit. If the user rolls back, record why and leave defaults unchanged. Electron retirement is separate.
+
 ### Progress
 
 | Phase | Status | Commit | Verified-by |
