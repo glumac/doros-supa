@@ -9,7 +9,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Passed | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5, session persistence and paused draft recovery on build 8 |
 | 3. Photo submission | Awaiting user | `9bbe416` | User confirmed the photo in the feed and detail view. Text-only submission, post counts, start times and leaderboard credit pending |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | Codex · 4 isolated release launches passed on builds 7 and 8. Last simulated background measurement was 19.9 MiB on build 4 |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | User confirmed notification delivery and click-through on build 8. Last simulated background measurement was 19.9 MiB on build 4 |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -220,8 +220,9 @@ Leave Electron running. Give the user both bundle paths, the account and post vi
 - [x] 🧑 **Phase 3** — Verify native image upload with a photo.
 - [x] 🧑 **Phase 3** — Verify the uploaded photo appears in the feed and detail view.
 - [ ] 🧑 **Phase 3** — Refresh the feed and verify exactly one row per submission, original start times and leaderboard credit.
-- [ ] 🧑 **Phase 4** — Verify notification permission and delivery when the timer finishes. Click the notification to confirm it opens the matching submission form.
-- [ ] 🧑 **Phase 4** — Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial. Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
+- [x] 🧑 **Phase 4** — Verify notification permission and delivery when the timer finishes. Click the notification to confirm it opens the matching submission form.
+- [ ] 🧑 **Phase 4** — Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial.
+- [ ] 🧑 **Phase 4** — Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
 
 ### Done when
 
@@ -229,10 +230,10 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user confirmed that the submission form opened and the photo appeared in both website views. Notification delivery and opening the matching draft from a notification still need confirmation. The login item, signed-in memory and remaining Phase 3 checks are pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. After enabling notifications for Doros Native in macOS, the user confirmed that build 8 delivered the timer completion notification and clicking it opened the submission form. The login item, signed-in memory and remaining Phase 3 checks are pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
-- Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
+- Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
 - `desktop/macos/scripts/scorecard.py` uses signed bundles, simulated accounts, synthetic HEIC input, fake posts and an isolated fake helper. Only the user runs `--signed-in` during handoff 2. It still uses isolated drafts and simulated submissions.
 
 Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --verification`. The original builds passed strict signature verification with authority `Doros Local Development` and identifier `com.doros.native`. The icon and all three helper scripts matched their sources byte for byte. The verification build differs in its signed bundle version.
