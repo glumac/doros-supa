@@ -7,8 +7,8 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | Phase | Status | Commit | Verified-by |
 | --- | --- | --- | --- |
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
-| 2. Sign-in and drafts | Awaiting draft recovery check | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5 and session persistence on build 8. Codex verified idle behavior on builds 7 and 8 |
-| 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
+| 2. Sign-in and drafts | Passed | `dc7e1ef`, `0c9d884`, `6184210` | User confirmed Google sign-in on build 5, session persistence and paused draft recovery on build 8 |
+| 3. Photo submission | Awaiting user | `9bbe416` | User confirmed image upload. Codex verified Swift and Vitest fixtures. Photo-free submission and website checks pending |
 | 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8`, `0c9d884`, `6184210` | Codex · 4 isolated release launches passed on builds 7 and 8. Last simulated background measurement was 19.9 MiB on build 4 |
 | 5. Verification and switch | Pending | — | — |
 
@@ -143,10 +143,10 @@ Relaunch during focus, while paused or after completion restores the correct tas
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex verified `dc7e1ef` with the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
+**Passed.** Codex verified `dc7e1ef` with the exact Supabase Swift 2.41.0 pin and committed dependency graph. The first resolution hit the duplicate SwiftBridging definition when compiling a dependency manifest. Applying the local overlay to build tools resolved it.
 - `npm run desktop:native:test` passed 13 of 13 tests including simulated sign-in cancellation, invalid callbacks, offline and expired sessions, renewal, deleted profile, sign-out, account isolation, atomic recovery after edits, pause, expiry and explicit discard.
 - `python3 -B desktop/macos/Tests/test_config.py` and `desktop/macos/Tests/packaging.sh` passed. Only the public URL and a validated anon or publishable key are packaged. No auth service or Keychain was used by tests.
-- Release compilation with the wrapper flags passed. Codex verified that builds 5 and 8 ran in turn from `/Applications/Doros Native.app`. The user reported staying signed in after the replacement. Recovery of a signed-in draft across relaunch still needs user verification.
+- Release compilation with the wrapper flags passed. Codex verified that builds 5 and 8 ran in turn from `/Applications/Doros Native.app`. The user confirmed staying signed in after the replacement and recovering the task and paused countdown after quitting and reopening build 8.
 
 **Sign-in crash during handoff 2 (`0c9d884`).** The user completed the browser step in build 3. The crash report showed a Swift executor assertion in `BrowserSignIn.authenticate` on the SafariLaunchAgent background queue. The app stopped before it could process the result. Builds 3 and 4 shared this code. The browser now delivers one result through a sendable closure and the main actor validates it. A late callback after a failed launch cannot complete sign-in.
 
@@ -196,7 +196,8 @@ Both fixture suites and the photo tests pass. Cover an expired session, interrup
 
 **Awaiting user at handoff 2.** Codex verified `9bbe416` with `npm run desktop:native:test` (23 passed) and `npm test -- --run src/hooks/__tests__/nativeContract.test.tsx` (1 passed). Both read the same fixture. The fixture caught a missing UTC suffix during development. `npx tsc --noEmit` reports 175 errors identical to the output of an isolated archive of `28dad1f`.
 - Synthetic 4032 × 3024 HEIC went from 17,523,987 to 2,811,879 bytes, PNG from 33,972,686 to 3,915,956. A padded 5,242,880-byte PNG stayed unchanged. One byte over became 52,445 bytes. Image I/O tests also covered orientation, animation, failed encodes, corruption, dropped or picked files, bitmap conversions, paste routing, replacement, removal and reopening after source deletion. Finder and keyboard interaction need manual confirmation.
-- Fakes covered missing or mismatched sessions, double submission, interrupted upload, same-path 409, lost insert response, 23505 owner checks and lookup before server-generated ID retries. No live posts, uploads or cleanup attempted. Live submission and display remain unverified.
+- Fakes covered missing or mismatched sessions, double submission, interrupted upload, same-path 409, lost insert response, 23505 owner checks and lookup before server-generated ID retries. Codex made no live posts, uploads or cleanup attempts.
+- The user confirmed image upload on build 8. A submission without a photo and verification of both posts on the website remain pending. Check the existing photo submission before considering any retry.
 
 ## Phase 4 · Restore the desktop conveniences
 
@@ -214,9 +215,10 @@ Leave Electron running. Give the user both bundle paths, the account and post vi
 
 - [x] 🧑 **Phase 2** — Sign in with Google in the first bundle. The user confirmed success on build 5.
 - [x] 🧑 **Phase 2** — Verify Keychain session access without signing in again after replacing build 5 with build 8 at the same path.
-- [ ] 🧑 **Phase 2** — Check that the task and remaining time survive quitting and reopening Doros Native while paused.
+- [x] 🧑 **Phase 2** — Check that the task and remaining time survive quitting and reopening Doros Native while paused.
 - [ ] 🧑 **Phase 3** — With an authorized test account, share one doro **without a photo**. Use that submission to check acceptance of the client UUID against the live table. If explicitly rejected, report the result for the server-ID fallback. Never repeat an uncertain write without reconciliation.
-- [ ] 🧑 **Phase 3** — Share one doro **with a photo** to check the private upload and row insert. Refresh the feed and verify exactly one row per submission, original start time, photo in feed and detail view and leaderboard credit.
+- [x] 🧑 **Phase 3** — Verify native image upload with a photo.
+- [ ] 🧑 **Phase 3** — Refresh the feed and verify exactly one row per submission, original start time, photo in feed and detail view and leaderboard credit. Use the existing photo submission.
 - [ ] 🧑 **Phase 4** — Test notification permission, delivery and click routing in the signed bundle. Check the native login item by toggling it, reading back the OS state and restoring it to off. Leave Electron's login item alone. Report any OS denial. Confirm the signed-in background measurements using the scorecard protocol with no additional posts.
 
 ### Done when
@@ -225,7 +227,7 @@ The ported blocker decisions pass with fakes, the helper path has only been exer
 
 ### Status
 
-**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user's session persisted from build 5 to build 8. Draft recovery, signed-in memory, live submissions and the OS checks remain pending.
+**Awaiting user at handoff 2.** Codex implemented the desktop features in `9206a18` and fixed asynchronous termination in `cabe4c2`. The user confirmed session persistence, paused draft recovery and image upload. Signed-in memory, a submission without a photo, website verification and the OS checks remain pending.
 - Codex ran `npm run desktop:native:test` (31 passed), `desktop/macos/Tests/packaging.sh`, `python3 -B desktop/macos/Tests/test_sampler.py` (3 passed) and `npm test -- --run electron/__tests__/blocker.test.ts electron/__tests__/helperScript.test.ts` (49 passed).
 - Fakes captured exactly `/usr/bin/sudo` with `["-n", "/Library/PrivilegedHelperTools/doros-block", action]` for status, on and final off, in that order. Fake filesystem and runner tests covered missing, outdated, matching, rejected, disabled and in-flight quit cases. The unchanged scripts are packaged beside one another. See [known limitations](../electron/README.md#known-limitations) for open connections, DNS caching and VPNs.
 - Verified a single notice decision across wake and relaunch, denied permission, a foreground form, stale clicks, and one-time boolean import using isolated preferences. Real OS integration is unverified. Standard and verification packages omit the cutover flag. Only the installed build exposes shortcut and helper controls, initially off.
