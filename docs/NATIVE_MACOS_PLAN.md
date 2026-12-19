@@ -9,7 +9,7 @@ Build the daily focus workflow in Swift and keep the React site for browsing. A 
 | 1. Timer and memory baseline | Passed · 19.4 MiB | `8abbc03` | Codex · 9 Swift tests, 3 sampler tests, packaging smoke test and release compilation |
 | 2. Sign-in and drafts | Awaiting user | `dc7e1ef` | Codex · 13 Swift tests passed, handoff 2 pending |
 | 3. Photo submission | Awaiting user | `9bbe416` | Codex · Swift and Vitest fixtures passed |
-| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574` | Codex · 34 Swift tests, 49 Electron tests, builds 3 and 4 pass menu checks |
+| 4. Desktop features and memory decision | Awaiting user | `9206a18`, `cabe4c2`, `829e574`, `8ffa1f8` | Codex · 34 Swift tests, 49 Electron tests, build 4 at 19.9 MiB simulated background |
 | 5. Verification and switch | Pending | — | — |
 
 **Stop and hand off to the user at every step marked 🧑**
@@ -85,14 +85,14 @@ Measure idle 60 seconds after launch with windows closed, focus after five minut
 
 Add a read-only sampler under `desktop/macos/scripts/` for the native process tree. Reuse it during handoff 2 so the user can collect the signed-in medians without manually timing each sample. If sampling fails, report the command and error. Never weaken signing or permissions to obtain a reading.
 
-| Scenario | Electron | Native prototype | Native full build |
+| Scenario | Electron | Native prototype | Native build 4 (simulated) |
 | --- | ---: | ---: | ---: |
-| Idle, 60 seconds after launch | | 11.0 MiB | 11.1 MiB |
-| Focusing, windows closed for 5 minutes | | 19.4 MiB | 19.5 MiB |
-| Last minute of countdown | | 20.0 MiB | 19.5 MiB |
-| Peak while preparing the same large HEIC | | | 49.9 MiB |
-| 60 seconds after closing the photo form | | | 30.8 MiB |
-| After 10 simulated share or discard cycles | | | 31.0 MiB |
+| Idle, 60 seconds after launch | | 11.0 MiB | 11.0 MiB |
+| Focusing, windows closed for 5 minutes | | 19.4 MiB | 19.9 MiB |
+| Last minute of countdown | | 20.0 MiB | 20.3 MiB |
+| Peak while preparing the same large HEIC | | | 52.1 MiB |
+| 60 seconds after closing the photo form | | | 29.4 MiB |
+| After 10 simulated share or discard cycles | | | 29.7 MiB |
 
 **Decision defaults the user can change** — Use the higher of the idle and five-minute hidden-focus medians. Report photo peaks separately.
 
@@ -234,9 +234,24 @@ Codex ran `npm run desktop:native:build` and `desktop/macos/scripts/build.sh --v
 
 **Handoff 2 correction (`829e574`).** The user reported a single tomato and a Dock reopen that went to the browser. The native app had persisted a hidden status item on quit. It now restores visibility on launch, separates the measurement preference from the daily timer and keeps probes out of the Dock. A signed-out launch presents Google sign-in. Dock reopen shows native controls. The Doro menu and Dock context menu also provide access. Show Doros still opens the browser.
 
-Codex ran `npm run desktop:native:test` (34 passed), `desktop/macos/Tests/packaging.sh`, both signing commands above, and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on each replacement. On each of four isolated launches, the signed bundle verified the tomato window, image, sign-in form and menu actions and quit normally. Both signatures verified with the original identity and identifier. Repeat the scorecard before switching. The existing measurements refer to build 2.
+Codex ran `npm run desktop:native:test` (34 passed), `desktop/macos/Tests/packaging.sh`, both signing commands above, and `python3 -B desktop/macos/Tests/menu.py "<bundle>"` on each replacement. On each of four isolated launches, the signed bundle verified the tomato window, image, sign-in form and menu actions and quit normally. Both signatures verified with the original identity and identifier. Use build 3 first and replace it with build 4 at the same path for the persistence check. Repeat the scorecard on any changed release candidate before switching.
 
-**Full build measurements.** Codex ran `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on build 2 without a debugger. Three independent launches per scenario used the same synthetic 17,523,987-byte HEIC. Values are physical footprint in MiB / CPU percent. Photo readings are maxima sampled at one-second intervals. Short conversions can peak between samples.
+**Build 4 measurements.** Codex repeated `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on the signed release from `829e574` without a debugger. The input was the same synthetic 17,523,987-byte HEIC. Each pair is physical footprint in MiB / CPU percent. Photo maxima use one-second sampling, which can miss shorter spikes. All six isolated processes ran in accessory mode and exited normally.
+
+| Scenario | Run 1 | Run 2 | Run 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 11.0 / 0.0 | 10.8 / 0.0 | 11.0 / 0.0 | 11.0 / 0.0 |
+| Hidden focus | 20.0 / 3.2 | 19.9 / 1.3 | 19.9 / 0.0 | 19.9 / 1.3 |
+| Last minute | 20.4 / 0.0 | 20.3 / 0.1 | 20.3 / 1.8 | 20.3 / 0.1 |
+| Photo peak | 51.5 / 0.0 | 52.1 / 0.7 | 53.4 / 5.5 | 52.1 / 0.7 |
+| Photo form closed for 60 s | 29.4 / 0.0 | 30.8 / 0.0 | 28.5 / 0.0 | 29.4 / 0.0 |
+| After 10 cycles | 29.7 / 0.0 | 30.9 / 0.0 | 29.1 / 0.0 | 29.7 / 0.0 |
+
+The higher background median was 19.9 MiB, 10.1 MiB below target. Signed-in measurements still require the user's handoff 2 report. The installed copy was still build 1 at the time of measurement.
+
+Codex updated the test launchers in `8ffa1f8` to check the native identifier, executable, minimum probe-compatible version and signature before launching. `python3 -B -m unittest discover -s desktop/macos/Tests -p 'test_*.py'` passed all six tests. Strict verification passed for builds 3 and 4 with the Mac's signing trust settings. The check refused the installed build 1 without launching it.
+
+**Build 2 measurements (superseded).** Codex ran `desktop/macos/scripts/scorecard.py --app 'release/native/verification/Doros Native.app'` on build 2 without a debugger. Three independent launches per scenario used the same synthetic 17,523,987-byte HEIC. Values are physical footprint in MiB / CPU percent. Photo readings are maxima sampled at one-second intervals. Short conversions can peak between samples.
 
 | Scenario | Run 1 | Run 2 | Run 3 | Median |
 | --- | ---: | ---: | ---: | ---: |
