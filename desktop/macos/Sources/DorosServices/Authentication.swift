@@ -40,6 +40,25 @@ package enum OAuthCallback {
     }
 }
 
+/// macOS names the first host it opens in its "Wants to Use … to Sign In" prompt.
+/// crush.quest forwards /auth/v1/authorize to Supabase with the query intact
+/// (public/_redirects), so the prompt says crush.quest instead of the project host.
+package enum SignInEntry {
+    static let site = "crush.quest"
+    static let path = "/auth/v1/authorize"
+
+    package static func url(for authorize: URL, supabase: URL) -> URL {
+        guard var components = URLComponents(url: authorize, resolvingAgainstBaseURL: false),
+              components.scheme == "https", supabase.scheme == "https",
+              let host = components.host, host == supabase.host,
+              components.port == nil, components.user == nil, components.password == nil,
+              components.path == path, components.fragment == nil,
+              components.percentEncodedQuery?.isEmpty == false else { return authorize }
+        components.host = site
+        return components.url ?? authorize
+    }
+}
+
 @MainActor
 private final class BrowserSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private let anchor = ASPresentationAnchor()
@@ -62,12 +81,14 @@ private final class BrowserSignIn: NSObject, ASWebAuthenticationPresentationCont
 package final class NativeClient: AccountClient {
     private struct Config: Decodable { let url: String; let key: String }
     let client: SupabaseClient
+    private let supabase: URL
 
     package init() throws {
         guard let file = Bundle.main.url(forResource: "PublicConfig", withExtension: "plist")
             else { throw CocoaError(.fileNoSuchFile) }
         let config = try PropertyListDecoder().decode(Config.self, from: Data(contentsOf: file))
         guard let url = URL(string: config.url) else { throw CocoaError(.fileReadCorruptFile) }
+        supabase = url
         client = SupabaseClient(supabaseURL: url, supabaseKey: config.key,
             options: .init(auth: .init(storage: KeychainLocalStorage(service: "com.doros.native"),
                 redirectToURL: OAuthCallback.url, flowType: .pkce, emitLocalSessionAsInitialSession: true)))
@@ -81,8 +102,8 @@ package final class NativeClient: AccountClient {
 
     package func authenticate() async throws -> Account {
         let session = try await client.auth.signInWithOAuth(provider: .google,
-            redirectTo: OAuthCallback.url, launchFlow: { url in
-                try await BrowserSignIn().authenticate(url)
+            redirectTo: OAuthCallback.url, launchFlow: { [supabase] url in
+                try await BrowserSignIn().authenticate(SignInEntry.url(for: url, supabase: supabase))
             })
         return identity(session)
     }

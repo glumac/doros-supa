@@ -37,6 +37,24 @@ struct AccountTests {
         #expect(OAuthCallback.accepts(URL(string: "doros://auth-callback?code=abc")!))
     }
 
+    @Test func signInStartsAtSite() {
+        let supabase = URL(string: "https://project.supabase.co")!
+        let query = "provider=google&code_challenge=a%2Bb&code_challenge_method=s256&redirect_to=doros%3A%2F%2Fauth-callback"
+        let authorize = URL(string: "https://project.supabase.co/auth/v1/authorize?\(query)")!
+        #expect(SignInEntry.url(for: authorize, supabase: supabase)
+                == URL(string: "https://crush.quest/auth/v1/authorize?\(query)")!)
+        // Anything the site does not forward opens unchanged, so sign-in still works.
+        for other in ["https://evil.example/auth/v1/authorize?provider=google",
+                      "http://project.supabase.co/auth/v1/authorize?provider=google",
+                      "https://project.supabase.co/auth/v1/token?provider=google",
+                      "https://project.supabase.co:8443/auth/v1/authorize?provider=google",
+                      "https://user@project.supabase.co/auth/v1/authorize?provider=google",
+                      "https://project.supabase.co/auth/v1/authorize?provider=google#frag"] {
+            let url = URL(string: other)!
+            #expect(SignInEntry.url(for: url, supabase: supabase) == url)
+        }
+    }
+
     @Test func session() async {
         let service = FakeAccount(user)
         let session = AccountSession(client: service)
