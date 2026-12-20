@@ -8,7 +8,7 @@ final class Blocking: NSObject {
     private var rule: BlockRule
     private var enabled = false
     private var ready = false
-    private var outdated = false
+    private var installation: HelperInstallation?
     private var blocked = false
     private var checking = false
     private var pending: Task<Void, Never>?
@@ -24,6 +24,7 @@ final class Blocking: NSObject {
         enabled = simulated || UserDefaults.standard.bool(forKey: "blockingEnabled")
         super.init()
         if enabled { check() }
+        else { Task { installation = await helper.inspect() } }
     }
 
     func update(_ draft: Draft?, wake: Bool = false) {
@@ -37,7 +38,7 @@ final class Blocking: NSObject {
         guard !checking && !stopping else { return }
         checking = true
         Task {
-            outdated = await helper.inspect() == .outdated
+            installation = await helper.inspect()
             do {
                 blocked = try await helper.check()
                 ready = true
@@ -85,7 +86,7 @@ final class Blocking: NSObject {
     }
 
     @objc private func toggleEnabled() {
-        guard ready || enabled else { return }
+        guard menu.canEnable else { return }
         if enabled {
             pending?.cancel()
             checking = true
@@ -104,7 +105,7 @@ final class Blocking: NSObject {
             alert.informativeText = "Quit Electron first. Both apps control the same system helper."
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Electron Has Quit — Enable")
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            guard alert.runInFront() == .alertSecondButtonReturn else { return }
             enabled = true
             UserDefaults.standard.set(true, forKey: "blockingEnabled")
             check()
@@ -114,31 +115,38 @@ final class Blocking: NSObject {
     @objc private func setup() {
         let installer = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/helper/install-helper.sh")
         let alert = NSAlert()
-        alert.messageText = outdated ? "Update site blocking" : "Set up site blocking"
+        alert.messageText = installation == .outdated ? "Update site blocking" : "Set up site blocking"
         alert.informativeText = "Run the installer yourself in Terminal with administrator privileges, then choose Check Again. This changes the system helper and its sudoers rule. Existing connections, VPNs and custom DNS may bypass blocking."
         alert.addButton(withTitle: "Reveal Installer")
         alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn {
+        if alert.runInFront() == .alertFirstButtonReturn {
             NSWorkspace.shared.activateFileViewerSelecting([installer])
         }
     }
 
+    private var menu: BlockingMenu {
+        BlockingMenu(simulated: simulated, checking: checking, error: error, enabled: enabled, ready: ready,
+                     blocked: blocked, preference: rule.preference, installation: installation)
+    }
+
     func append(to menu: NSMenu) {
-        func item(_ title: String, _ action: Selector, checked: Bool = false) {
+        func item(_ title: String, _ action: Selector?, checked: Bool = false) {
             let row = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            row.target = self
+            row.target = action == nil ? nil : self
             row.state = checked ? .on : .off
         }
-        if checking { menu.addItem(withTitle: "Checking site blocking…", action: nil, keyEquivalent: ""); return }
-        if error { menu.addItem(withTitle: "Blocking unavailable — check setup", action: nil, keyEquivalent: "") }
-        if !simulated {
-            if ready || enabled { item("Enable Site Blocking", #selector(toggleEnabled), checked: enabled) }
-            if !ready || outdated { item(outdated ? "Update Site Blocking…" : "Set Up Site Blocking…", #selector(setup)) }
-            item("Check Again", #selector(check))
-        }
-        if ready && enabled {
-            item(blocked ? "Unblock Sites Now" : "Block Sites Now", #selector(toggle))
-            item("Block Sites During Focus", #selector(togglePreference), checked: rule.preference)
+        for entry in self.menu.items {
+            switch entry {
+            case .checking: item("Checking site blocking…", nil)
+            case .unavailable: item("Blocking unavailable — check setup", nil)
+            case .enable(let on): item("Enable Site Blocking", #selector(toggleEnabled), checked: on)
+            case .setUp: item("Set Up Site Blocking…", #selector(setup))
+            case .update: item("Update Site Blocking…", #selector(setup))
+            case .checkAgain: item("Check Again", #selector(check))
+            case .block: item("Block Sites Now", #selector(toggle))
+            case .unblock: item("Unblock Sites Now", #selector(toggle))
+            case .duringFocus(let on): item("Block Sites During Focus", #selector(togglePreference), checked: on)
+            }
         }
     }
 

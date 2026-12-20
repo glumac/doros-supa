@@ -1,7 +1,8 @@
+import DorosCore
 import Foundation
 
 package actor SiteHelper {
-    package enum Installation { case missing, outdated, current }
+    package typealias Installation = HelperInstallation
     private enum Action: String { case status, on, off }
     private static let installed = "/Library/PrivilegedHelperTools/doros-block"
     private let read: @Sendable (URL) -> Data?

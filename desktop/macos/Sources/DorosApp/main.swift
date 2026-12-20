@@ -349,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func failure(_ message: String) {
         let alert = NSAlert()
         alert.messageText = message
-        alert.runModal()
+        alert.runInFront()
     }
 }
 

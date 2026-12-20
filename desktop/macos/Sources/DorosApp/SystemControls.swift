@@ -71,7 +71,7 @@ final class SystemControls: NSObject, UNUserNotificationCenterDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Could not change Launch at Login"
                 alert.informativeText = "Check Doros Native in System Settings → Login Items."
-                alert.runModal()
+                alert.runInFront()
             }
         }
     }
